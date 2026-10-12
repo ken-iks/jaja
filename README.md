@@ -1,0 +1,1 @@
+Jaja is a terminal application suite that contains the programs written for POMF inc.
