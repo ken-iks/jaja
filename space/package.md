@@ -1,0 +1,1 @@
+The **space** package defines the primtives for 2D coordinate spaces that can be used at mouse and text targets

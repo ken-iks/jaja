@@ -1,17 +1,13 @@
 package main
 
 import (
-	"fmt"
-	"time"
+	"os"
 
-	"github.com/ken-iks/jaja/qide"
+	"github.com/ken-iks/jaja/cmd"
 )
 
 func main() {
-	ide, _ := qide.GolangQuickIDE()
-	defer ide.Teardown()
-	time.Sleep(time.Second)
-	ide.RunCode()
-	out, _ := ide.GetLastProgramOutput()
-	fmt.Println(out)
+	if err := cmd.Jaja.Execute(); err != nil {
+		os.Exit(1)
+	}
 }

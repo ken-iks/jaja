@@ -155,6 +155,8 @@ func (qi *QuickIDE) Persist() error {
 	return nil
 }
 
+// TODO: implement cursor movement
+
 func (qi *QuickIDE) Teardown() error {
 	return os.RemoveAll(qi.directoryName)
 }
