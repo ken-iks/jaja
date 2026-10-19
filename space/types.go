@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 type SpaceRow struct {
@@ -79,16 +80,21 @@ func (t *TextSpace) getTextSpaceRendererElement(i int, j int, padding int) strin
 }
 
 func (t *TextSpace) View() tea.View {
-	padding := 2
+	style := lipgloss.NewStyle().
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderForeground(lipgloss.White).
+		Padding(2)
+	//padding := 2
 	var renderTarget strings.Builder
-	for i := range t.size.SizeX + padding {
-		for j := range t.size.SizeY + padding {
-			renderTarget.WriteString(t.getTextSpaceRendererElement(i, j, padding))
+	for _ = range t.size.SizeX {
+		for _ = range t.size.SizeY {
+			renderTarget.WriteString(" · ")
 		}
 		renderTarget.WriteString("\n")
 	}
-	renderTarget.WriteString("\nPress ctrl+c to quit.\n")
-	view := tea.NewView(renderTarget.String())
+	renderTargetStr := style.Render(renderTarget.String())
+	renderTargetStr += "\nPress ctrl+c to quit.\n"
+	view := tea.NewView(renderTargetStr)
 	view.AltScreen = true
 	// TODO: investigate onMouse and Cursor functionality here
 	return view
