@@ -22,7 +22,7 @@ type terminalScreenLookup struct {
 // closest point for which we have characters rendered on the terminal.
 // Concretley, this means the greatest (i, j) for which j==y&&i<x
 // Will return (nil ,false) if there are no characters rendered on that row
-func (t *terminalScreenLookup) getClosestHorizontalPoint(x, y int) (*SpaceCursor, bool) {
+func (t *terminalScreenLookup) getClosestHorizontalPoint(x, y int) (*TerminalCell, bool) {
 	// note: we can use a probe key with just our pos set because Get uses
 	// our less function for comparison and we only compare that struct field
 	row, found := t.rows.Get(terminalRow{ pos: y }) 
@@ -38,5 +38,5 @@ func (t *terminalScreenLookup) getClosestHorizontalPoint(x, y int) (*SpaceCursor
 		}
 		return false
 	})
-	return &SpaceCursor{ closest.pos, row.pos }, true
+	return &TerminalCell{ closest.pos, row.pos }, true
 }

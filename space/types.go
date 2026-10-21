@@ -9,12 +9,23 @@ import (
 	"github.com/google/btree"
 )
 
-type SpaceRow struct {
+type TerminalRow struct {
 	content []byte
-} 
+}
 
-type SpaceSize struct {
-	// maximum number of logical characters that can
+// TerminalCell represents the terminal coordinates of a single
+// terminal cell
+type TerminalCell struct {
+	X int
+	Y int
+}
+
+// Generic object representing the bounds of a 'space' on
+// the terminal. TopLeft is the very first addressable terminal
+// cell in the space (in its top left)
+type SpaceBounds struct {
+	TopLeft TerminalCell
+	// maximum number of terminal cells that can
 	// be displayed on a given line before horizontal
 	// scroll
 	SizeX int
@@ -23,25 +34,23 @@ type SpaceSize struct {
 	SizeY int
 }
 
-// the SpaceCursor operates on the terminal view of the world
-// and not the document one. See lookup tree logic in View() to
-// see the difference
-type SpaceCursor struct {
-	PosX int
-	PosY int
-}
-
+// TextSpace represents the core space on the terminal that
+// is used for rendering TerminalRow's. A TextSpace can only
+// write terminal rows in the addressable space in the SpaceBounds
 type TextSpace struct {
-	rows []SpaceRow
-	size SpaceSize
+	bounds *SpaceBounds
+	rows []TerminalRow
 	showOutline bool
-	cursor *SpaceCursor
+	cursorPos *TerminalCell
+	baseStyle lipgloss.Style
 }
 
-func NewTextSpace(size int, showOutline bool) *TextSpace {
+// at this point the text space is not yet ready to be put
+// to use - bounds still need to be set
+func NewTextSpace(maxSize int, showOutline bool) *TextSpace {
 	return &TextSpace{
-		rows: make([]SpaceRow, size),
-		size: SpaceSize{ SizeX: size, SizeY: size },
+		// NOTE - rows will be appended to in real time instead
+		// of pre assigned - and there is no need to 
 		showOutline: showOutline,
 	}
 }
@@ -53,16 +62,59 @@ func (t *TextSpace) Init() tea.Cmd {
 }
 
 func (t *TextSpace) updateCursorPos(x, y int) {
-	t.cursor = &SpaceCursor{ x, y }
+	t.cursorPos = &TerminalCell{ x, y }
+}
+
+func (t *TextSpace) getIsBoundsSet() bool {
+	return t.bounds != nil
+}
+
+// setSpaceBounds is the core function that intializes our space for writing,
+// by set
+func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
+	paddingH := terminalHeight * 1 / 8
+	paddingW := terminalWidth * 1 / 8
+	withPadding := lipgloss.NewStyle().MarginTop(paddingH).
+		MarginBottom(paddingH).
+		MarginLeft(paddingW).
+		MarginRight(paddingW)
+	withBorder := withPadding.
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderForeground(lipgloss.White).
+		Padding(2)
+	if t.showOutline {
+		t.baseStyle = withBorder
+	} else {
+		t.baseStyle = withPadding
+	}
+
+	leftBoundX := t.baseStyle.GetBorderLeftSize() + t.baseStyle.GetPaddingLeft() + t.baseStyle.GetMarginLeft()
+	topBoundY := t.baseStyle.GetBorderTopSize() + t.baseStyle.GetPaddingTop() + t.baseStyle.GetMarginTop()
+	rightBoundX := terminalWidth - (t.baseStyle.GetBorderRightSize() + t.baseStyle.GetPaddingRight() + t.baseStyle.GetMarginRight())
+	bottomBoundY := terminalHeight - (t.baseStyle.GetBorderBottomSize() + t.baseStyle.GetPaddingBottom() + t.baseStyle.GetMarginBottom())
+
+	t.bounds = &SpaceBounds{
+		TopLeft: TerminalCell{ leftBoundX, topBoundY },
+		SizeX: rightBoundX - leftBoundX,
+		SizeY: bottomBoundY - topBoundY,
+	}
 }
 
 func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 		case message_INIT_SPACE:
-			// Q: what do I actually want to do on init?
+			if !t.getIsBoundsSet() {
+				// in the odd case that we hit an Update without having
+				// set our space bounds, directly request it from the
+				// framework. This case should likely not be hit
+				return t, tea.RequestWindowSize
+			}
 			return t, nil
 		case message_SET_CURSOR_POS:
 			t.updateCursorPos(msg.x, msg.y)
+			return t, nil
+		case tea.WindowSizeMsg:
+			t.setSpaceBounds(msg.Width, msg.Height)
 			return t, nil
 		case tea.KeyPressMsg:
 			switch msg.String() {
@@ -78,61 +130,63 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 
 func (t *TextSpace) View() tea.View {
-	withBorder := lipgloss.NewStyle().
-		BorderStyle(lipgloss.NormalBorder()).
-		BorderForeground(lipgloss.White).
-		Padding(2)
-	// NOTE: all sizes returned from lipgloss package are ansi adjusted and so
-	// can be used as is
-	horizontalOffsetOriginal := withBorder.GetBorderLeftSize() + withBorder.GetPaddingLeft() + withBorder.GetMarginLeft()
-	verticalOffset := withBorder.GetBorderTopSize() + withBorder.GetPaddingTop() + withBorder.GetMarginTop()
+	if !t.getIsBoundsSet() {
+		// dont render anything until bounds are set
+		return tea.NewView("")
+	}
 	lookupTreeRows := btree.NewG[terminalRow](32, func(a, b terminalRow) bool { return a.pos < b.pos })
-	terminalLookupTree := terminalScreenLookup{ rows: lookupTreeRows }
+	terminalLookupTable := terminalScreenLookup{ rows: lookupTreeRows }
 	
 	var renderTarget strings.Builder
 	// NOTE: iterating row by row instead of column by column so that we can fill out
 	// the lookup tables per row
-	for _ = range t.size.SizeY {
-		currHorizontalOffset := horizontalOffsetOriginal
+	currVerticalOffset := t.bounds.TopLeft.Y
+	for _ = range t.bounds.SizeY {
+		currHorizontalOffset := t.bounds.TopLeft.X
 		lookupTreeRowChars := btree.NewG[terminalChar](32, func(a, b terminalChar) bool { return a.pos < b.pos })
-		for _ = range t.size.SizeX {
-			c := " · "
-			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: c, pos: currHorizontalOffset })
-			renderTarget.WriteString(c)
-			currHorizontalOffset += ansi.StringWidth(c)
+		for _ = range t.bounds.SizeX {
+			d := "."
+			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: d, pos: currHorizontalOffset })
+			renderTarget.WriteString(d)
+			currHorizontalOffset += ansi.StringWidth(d)
 		}
-		lookupTreeRows.ReplaceOrInsert(terminalRow{ chars: lookupTreeRowChars, pos: verticalOffset })
-		verticalOffset ++
+		lookupTreeRows.ReplaceOrInsert(terminalRow{ chars: lookupTreeRowChars, pos: currVerticalOffset })
+		currVerticalOffset ++
 		renderTarget.WriteString("\n")
 	}
-	renderTargetStr := withBorder.Render(renderTarget.String())
+	renderTargetStr := t.baseStyle.Render(renderTarget.String())
 	renderTargetStr += "\nPress ctrl+c to quit.\n"
 	view := tea.NewView(renderTargetStr)
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
-	if t.cursor != nil {
-		view.Cursor = tea.NewCursor(t.cursor.PosX, t.cursor.PosY)
+	if t.cursorPos != nil {
+		view.Cursor = tea.NewCursor(t.cursorPos.X, t.cursorPos.Y)
 	}
-	view.OnMouse = func(msg tea.MouseMsg) tea.Cmd {
+	view.OnMouse = t.mouseHandler(terminalLookupTable)
+	return view
+}
+
+func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg) tea.Cmd {
+	return func(msg tea.MouseMsg) tea.Cmd {
 		// TODO: can add handling for all of the other types
 		switch msg.(type) {
 			case tea.MouseClickMsg:
 				mouse := msg.Mouse()
 				switch mouse.Button {
 					case tea.MouseLeft:
-						if lipgloss.Width(renderTargetStr) < mouse.X || lipgloss.Height(renderTargetStr) < mouse.Y {
+						if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X || 
+						t.bounds.TopLeft.Y + t.bounds.SizeY  < mouse.Y {
 							return nil
 						}
-						cursor, found := terminalLookupTree.getClosestHorizontalPoint(mouse.X, mouse.Y)
+						cursor, found := tbl.getClosestHorizontalPoint(mouse.X, mouse.Y)
 						if !found {
 							return nil
 						}
 						return func() tea.Msg { 
-							return message_SET_CURSOR_POS{ cursor.PosX, cursor.PosY} 
+							return message_SET_CURSOR_POS{ cursor.X, cursor.Y } 
 						}
 				}
 		}
 		return nil
 	}
-	return view
 }
