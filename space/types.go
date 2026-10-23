@@ -1,6 +1,7 @@
 package space
 
 import (
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -34,6 +35,12 @@ type SpaceBounds struct {
 	SizeY int
 }
 
+// Generic object representing a range of cells in a Space
+type SpaceRange struct {
+	start TerminalCell
+	end TerminalCell
+}
+
 // TextSpace represents the core space on the terminal that
 // is used for rendering TerminalRow's. A TextSpace can only
 // write terminal rows in the addressable space in the SpaceBounds
@@ -41,8 +48,13 @@ type TextSpace struct {
 	bounds *SpaceBounds
 	rows []TerminalRow
 	showOutline bool
+	cursorColor *color.Color
 	cursorPos *TerminalCell
+	// activeDrag represents a cursor drag event with start being where
+	// the last click event was before the first drag event was seen
+	activeDrag *SpaceRange
 	baseStyle lipgloss.Style
+	
 }
 
 // at this point the text space is not yet ready to be put
@@ -65,12 +77,11 @@ func (t *TextSpace) updateCursorPos(x, y int) {
 	t.cursorPos = &TerminalCell{ x, y }
 }
 
-func (t *TextSpace) getIsBoundsSet() bool {
-	return t.bounds != nil
+func (t *TextSpace) getIsSessionReady() bool {
+	return t.bounds != nil && t.cursorColor != nil
 }
 
-// setSpaceBounds is the core function that intializes our space for writing,
-// by set
+// setSpaceBounds is the core function that intializes our space for writing
 func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 	paddingH := terminalHeight * 1 / 8
 	paddingW := terminalWidth * 1 / 8
@@ -103,15 +114,18 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 		case message_INIT_SPACE:
-			if !t.getIsBoundsSet() {
+			if !t.getIsSessionReady() {
 				// in the odd case that we hit an Update without having
 				// set our space bounds, directly request it from the
 				// framework. This case should likely not be hit
-				return t, tea.RequestWindowSize
+				return t, tea.Batch(tea.RequestCursorColor, tea.RequestWindowSize)
 			}
 			return t, nil
 		case message_SET_CURSOR_POS:
 			t.updateCursorPos(msg.x, msg.y)
+			return t, nil
+		case tea.CursorColorMsg:
+			t.cursorColor = &msg.Color
 			return t, nil
 		case tea.WindowSizeMsg:
 			t.setSpaceBounds(msg.Width, msg.Height)
@@ -130,8 +144,8 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 
 func (t *TextSpace) View() tea.View {
-	if !t.getIsBoundsSet() {
-		// dont render anything until bounds are set
+	if !t.getIsSessionReady() {
+		// dont render anything until session is ready
 		return tea.NewView("")
 	}
 	lookupTreeRows := btree.NewG[terminalRow](32, func(a, b terminalRow) bool { return a.pos < b.pos })
@@ -147,6 +161,9 @@ func (t *TextSpace) View() tea.View {
 		for _ = range t.bounds.SizeX {
 			d := "."
 			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: d, pos: currHorizontalOffset })
+			if t.activeDrag != nil && t.isInsideDragRange(currHorizontalOffset, currVerticalOffset) {
+				d = withHighlight(d, *t.cursorColor)
+			}
 			renderTarget.WriteString(d)
 			currHorizontalOffset += ansi.StringWidth(d)
 		}
@@ -155,7 +172,7 @@ func (t *TextSpace) View() tea.View {
 		renderTarget.WriteString("\n")
 	}
 	renderTargetStr := t.baseStyle.Render(renderTarget.String())
-	renderTargetStr += "\nPress ctrl+c to quit.\n"
+	// TODO: make a footer sytel with this renderTargetStr += "\nPress ctrl+c to quit.\n"
 	view := tea.NewView(renderTargetStr)
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
@@ -170,23 +187,67 @@ func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg
 	return func(msg tea.MouseMsg) tea.Cmd {
 		// TODO: can add handling for all of the other types
 		switch msg.(type) {
-			case tea.MouseClickMsg:
+			case tea.MouseMotionMsg:
+				// if i have an active click during mouse motion, it means I
+				// am in the middle of a highlight drag
+				if mouse := msg.Mouse(); mouse.Button == tea.MouseLeft {
+					tailPosOrNil := t.getClosestTerminalCell(mouse, tbl)
+					if tailPosOrNil == nil {
+						return nil
+					}
+					// if I am already in an active drag, then I just have to update
+					// the tail of the highlight range. If not, initalize it from wherever
+					// the current cursor is (since this will be where the last mouse click)
+					// event put us
+					if t.activeDrag != nil {
+						t.activeDrag.end = TerminalCell{ tailPosOrNil.X, tailPosOrNil.Y }
+						return nil
+					}
+					// NOTE: assumption here is that I cant be in a drag with an active mouse
+					// motion if there is not an acitve cursor set (there must have been a click
+					// event first)
+					t.activeDrag = &SpaceRange{ 
+						start: TerminalCell{ t.cursorPos.X, t.cursorPos.Y },
+						end: TerminalCell{ tailPosOrNil.X, tailPosOrNil.Y },
+					}
+				}
+			case tea.MouseClickMsg, tea.MouseReleaseMsg:
+				if _, ok := msg.(tea.MouseClickMsg); ok {
+					// if its  a regular click then we clear any active drag
+					t.activeDrag = nil
+				}
 				mouse := msg.Mouse()
 				switch mouse.Button {
 					case tea.MouseLeft:
-						if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X || 
-						t.bounds.TopLeft.Y + t.bounds.SizeY  < mouse.Y {
-							return nil
-						}
-						cursor, found := tbl.getClosestHorizontalPoint(mouse.X, mouse.Y)
-						if !found {
+						cursorOrNil := t.getClosestTerminalCell(mouse, tbl)
+						if cursorOrNil == nil {
 							return nil
 						}
 						return func() tea.Msg { 
-							return message_SET_CURSOR_POS{ cursor.X, cursor.Y } 
+							return message_SET_CURSOR_POS{ cursorOrNil.X, cursorOrNil.Y } 
 						}
 				}
 		}
 		return nil
 	}
+}
+
+func (t *TextSpace) isInsideDragRange(x,y int) bool {
+	return min(t.activeDrag.start.X, t.activeDrag.end.X) <= x &&
+			max(t.activeDrag.start.X, t.activeDrag.end.X) >= x &&
+			min(t.activeDrag.start.Y, t.activeDrag.end.Y) <= y &&
+			max(t.activeDrag.start.Y, t.activeDrag.end.Y) >= y
+}
+
+// returns nil if there is no terminal cell on the row that the mouse is
+func (t *TextSpace) getClosestTerminalCell(mouse tea.Mouse, tbl terminalScreenLookup) *TerminalCell {
+	if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X || 
+	t.bounds.TopLeft.Y + t.bounds.SizeY  < mouse.Y {
+		return nil
+	}
+	cursor, found := tbl.getClosestHorizontalPoint(mouse.X, mouse.Y)
+	if !found {
+		return nil
+	}
+	return cursor
 }
