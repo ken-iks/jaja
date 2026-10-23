@@ -29,14 +29,17 @@ func (t *terminalScreenLookup) getClosestHorizontalPoint(x, y int) (*TerminalCel
 	if !found {
 		return nil, false
 	}
-	var closest terminalChar
+	var closest *terminalChar
 	row.chars.Ascend(func(item terminalChar) bool {
 		isLess := item.pos < x
 		if isLess {
-			closest = item
+			closest = &item
 			return true
 		}
 		return false
 	})
+	if closest == nil {
+		return nil, false // this means we didnt have any chars in range before us
+	}
 	return &TerminalCell{ closest.pos, row.pos }, true
 }

@@ -241,7 +241,7 @@ func (t *TextSpace) isInsideDragRange(x,y int) bool {
 
 // returns nil if there is no terminal cell on the row that the mouse is
 func (t *TextSpace) getClosestTerminalCell(mouse tea.Mouse, tbl terminalScreenLookup) *TerminalCell {
-	if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X || 
+	if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X ||
 	t.bounds.TopLeft.Y + t.bounds.SizeY  < mouse.Y {
 		return nil
 	}
