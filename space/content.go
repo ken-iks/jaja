@@ -33,8 +33,8 @@ func NewTextContent(content []byte) TextContent {
 	return TextContent{ counter, longest, content  }
 }
 
-func (t *TextContent) Rows(startRow, maxRows int) iter.Seq[TextRow] {
-	return func(yield func(TextRow) bool) {
+func (t *TextContent) Rows(startRow, maxRows int) iter.Seq2[int, TextRow] {
+	return func(yield func(int, TextRow) bool) {
 		currOffset := 0
 		counter := 0
 		// NOTE: we purposely drop the new line from each of our lines
@@ -45,7 +45,7 @@ func (t *TextContent) Rows(startRow, maxRows int) iter.Seq[TextRow] {
 				return
 			}
 			if i >= startRow {
-				if !yield(TextRow{ row, currOffset }) {
+				if !yield(i, TextRow{ row, currOffset }) {
 					return
 				}
 			}

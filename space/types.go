@@ -2,6 +2,7 @@ package space
 
 import (
 	"bytes"
+	"fmt"
 	"image/color"
 
 	"strings"
@@ -107,7 +108,8 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 		BorderStyle(lipgloss.NormalBorder()).
 		BorderForeground(lipgloss.White).
 		BorderTopBackground(lipgloss.White).
-		PaddingTop(2)
+		PaddingTop(2).
+		PaddingRight(2)
 	if t.showOutline {
 		t.baseStyle = withBorder
 	} else {
@@ -189,10 +191,19 @@ func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
 	// This is the vertical offset in terms of the terminal cells
 	currVerticalOffset := t.bounds.TopLeft.Y
 	
-	for row := range t.content.Rows(t.viewWindow.startLine, t.bounds.SizeY) {
+	for i, row := range t.content.Rows(t.viewWindow.startLine, t.bounds.SizeY) {
 		// this is horizontal offset in terms of terminal cells
 		currHorizontalOffset := t.bounds.TopLeft.X
 		lookupTreeRowChars := btree.NewG[terminalChar](32, func(a, b terminalChar) bool { return a.pos < b.pos })
+		// add greyed line number that takes up at most 5 cells
+		lineNum := fmt.Sprintf("%d", i+1)
+		paddedLineNum := withRightPad(lineNum, 5)
+		// recall that you can nest stylings in the case where its not
+		// different color configs
+		coloredLineNum := withColor(paddedLineNum, color.Gray{}) // TODO: if cursor is on row make the num white
+		renderTarget.WriteString(coloredLineNum)
+		currHorizontalOffset += ansi.StringWidth(coloredLineNum)
+		
 		for char := range row.Chars(t.viewWindow.startOffsetIntoLine, t.bounds.SizeX) {
 			toWrite := char.raw
 			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: toWrite, pos: currHorizontalOffset })

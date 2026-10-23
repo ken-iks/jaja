@@ -18,6 +18,11 @@ func withColor(s string, c color.Color) string {
 	return style.Render(s)
 }
 
+func withRightPad(s string, width int) string {
+	style := lipgloss.NewStyle().Width(width)
+	return style.Render(s)
+}
+
 func withHighlightAndColor(s string, hc, tc color.Color) string {
 	style := lipgloss.NewStyle().Background(hc).Foreground(tc)
 	return style.Render(s)
