@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"math"
 
 	"strings"
 
@@ -221,7 +222,7 @@ func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
 		currVerticalOffset ++
 	}
 	renderTargetStr := t.withFileTitle(t.baseStyle.Render(renderTarget.String()), "ken.txt")
-	return renderTargetStr, terminalLookupTable
+	return t.withScrollBars(renderTargetStr), terminalLookupTable
 }
 
 // Adds the file title overlayed on top of the top border
@@ -238,6 +239,23 @@ func (t *TextSpace) withFileTitle(target, fname string) string {
 	titleLayer := lipgloss.NewLayer(titleStyle.Render(fname)).X(borderTitleX).Y(borderTitleY).Z(1)
 	baseLayer := lipgloss.NewLayer(target)
 	return lipgloss.NewCompositor(baseLayer, titleLayer).Render()
+}
+
+func (t *TextSpace) withScrollBars(target string) string {
+	baseLayer := lipgloss.NewLayer(target)
+	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 3 
+	horizontalBarX := ((t.viewWindow.startOffsetIntoLine / t.content.longestLine) *  t.bounds.SizeX) + t.bounds.TopLeft.X + 5 // NOTE: add the 5 for the line num padding. TODO fix hack
+	horizontalBarSize := min(1.0, float64(t.bounds.SizeX) / float64(t.content.longestLine)) * float64(t.bounds.SizeX)
+	horizontalBar := withHighlight(strings.Repeat(".", int(math.Floor(horizontalBarSize))), lipgloss.White)
+	horizontalBarLayer := lipgloss.NewLayer(horizontalBar).X(horizontalBarX).Y(horizontalBarY).Z(1)
+	
+	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 9
+	verticalBarY := ((t.viewWindow.startLine / t.content.lineCount) *  t.bounds.SizeY) + t.bounds.TopLeft.Y
+	verticalBarSize := min(1.0, float64(t.bounds.SizeY) / float64(t.content.lineCount)) * float64(t.bounds.SizeY)
+	verticalBar := withHighlight(strings.Repeat(".\n", int(math.Floor(verticalBarSize))), lipgloss.White)
+	verticalBarLayer := lipgloss.NewLayer(verticalBar).X(verticalBarX).Y(verticalBarY).Z(1)
+
+	return lipgloss.NewCompositor(baseLayer, horizontalBarLayer, verticalBarLayer).Render()
 }
 
 func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg) tea.Cmd {
