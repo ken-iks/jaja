@@ -1,7 +1,9 @@
 package space
 
 import (
+	"bytes"
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,8 +12,18 @@ import (
 	"github.com/google/btree"
 )
 
-type TerminalRow struct {
-	content []byte
+// TextContentWindow is the window over the underlying content
+// that represents the content being currently viewed on the screen
+// This field sets the 'top left' of our content - in that it represents
+// the outermost corner of out viewable text box. The total viewable content
+// on a given render is [TextContentWindow + SpaceBounds] over the underlying
+// content []byte
+type TextContentWindow struct {
+	// which line into the text content are we starting with
+	startLine int
+	// for a given rendered line, what byte offset into the line
+	// do we start rendering from
+	startOffsetIntoLine int
 }
 
 // TerminalCell represents the terminal coordinates of a single
@@ -46,7 +58,6 @@ type SpaceRange struct {
 // write terminal rows in the addressable space in the SpaceBounds
 type TextSpace struct {
 	bounds *SpaceBounds
-	rows []TerminalRow
 	showOutline bool
 	cursorColor *color.Color
 	cursorPos *TerminalCell
@@ -54,16 +65,19 @@ type TextSpace struct {
 	// the last click event was before the first drag event was seen
 	activeDrag *SpaceRange
 	baseStyle lipgloss.Style
-	
+	content TextContent
+	viewWindow TextContentWindow
 }
 
 // at this point the text space is not yet ready to be put
 // to use - bounds still need to be set
 func NewTextSpace(maxSize int, showOutline bool) *TextSpace {
+	line := bytes.Repeat([]byte("."), maxSize)
+	content := bytes.Join(slices.Repeat([][]byte{ line }, maxSize), []byte("/n"))
 	return &TextSpace{
-		// NOTE - rows will be appended to in real time instead
-		// of pre assigned - and there is no need to 
 		showOutline: showOutline,
+		viewWindow: TextContentWindow{ 0, 0 },
+		content: NewTextContent(content) ,
 	}
 }
 
@@ -135,8 +149,12 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// TODO: use a state machine to make it so that its
 				// ctrl double c to be able to close program not just
 				// regular ctrl c
-				case WithModifiers([]KeyModifier{KM_CTRL}, 'c'):
+				case withModifiers([]KeyModifier{KM_CTRL}, 'c'):
 					return t, tea.Quit
+				case withModifiers([]KeyModifier{KM_SUPER}, 'c'):
+					return t, nil // TODO: return a copy command
+				case withModifiers([]KeyModifier{KM_SUPER}, 'v'):
+					return t, nil // TODO: return a paste command
 			}
 	}
 	return t, nil
@@ -148,31 +166,8 @@ func (t *TextSpace) View() tea.View {
 		// dont render anything until session is ready
 		return tea.NewView("")
 	}
-	lookupTreeRows := btree.NewG[terminalRow](32, func(a, b terminalRow) bool { return a.pos < b.pos })
-	terminalLookupTable := terminalScreenLookup{ rows: lookupTreeRows }
-	
-	var renderTarget strings.Builder
-	// NOTE: iterating row by row instead of column by column so that we can fill out
-	// the lookup tables per row
-	currVerticalOffset := t.bounds.TopLeft.Y
-	for _ = range t.bounds.SizeY {
-		currHorizontalOffset := t.bounds.TopLeft.X
-		lookupTreeRowChars := btree.NewG[terminalChar](32, func(a, b terminalChar) bool { return a.pos < b.pos })
-		for _ = range t.bounds.SizeX {
-			d := "."
-			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: d, pos: currHorizontalOffset })
-			if t.activeDrag != nil && t.isInsideDragRange(currHorizontalOffset, currVerticalOffset) {
-				d = withHighlight(d, *t.cursorColor)
-			}
-			renderTarget.WriteString(d)
-			currHorizontalOffset += ansi.StringWidth(d)
-		}
-		lookupTreeRows.ReplaceOrInsert(terminalRow{ chars: lookupTreeRowChars, pos: currVerticalOffset })
-		currVerticalOffset ++
-		renderTarget.WriteString("\n")
-	}
-	renderTargetStr := t.baseStyle.Render(renderTarget.String())
-	// TODO: make a footer sytel with this renderTargetStr += "\nPress ctrl+c to quit.\n"
+	renderTargetStr, terminalLookupTable := t.renderHandler()
+	// TODO: make a footer sytle with this renderTargetStr += "\nPress ctrl+c to quit.\n"
 	view := tea.NewView(renderTargetStr)
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
@@ -181,6 +176,39 @@ func (t *TextSpace) View() tea.View {
 	}
 	view.OnMouse = t.mouseHandler(terminalLookupTable)
 	return view
+}
+
+// core render walker that renders the correct 
+func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
+	lookupTreeRows := btree.NewG[terminalRow](32, func(a, b terminalRow) bool { return a.pos < b.pos })
+	terminalLookupTable := terminalScreenLookup{ rows: lookupTreeRows }
+	
+	var renderTarget strings.Builder
+
+	// This is the vertical offset in terms of the terminal cells
+	currVerticalOffset := t.bounds.TopLeft.Y
+	
+	for row := range t.content.Rows(t.viewWindow.startLine, t.bounds.SizeY) {
+		// this is horizontal offset in terms of terminal cells
+		currHorizontalOffset := t.bounds.TopLeft.X
+		lookupTreeRowChars := btree.NewG[terminalChar](32, func(a, b terminalChar) bool { return a.pos < b.pos })
+		for char := range row.Chars(t.viewWindow.startOffsetIntoLine, t.bounds.SizeX) {
+			toWrite := char.raw
+			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: toWrite, pos: currHorizontalOffset })
+			if t.activeDrag != nil && t.isInsideDragRange(currHorizontalOffset, currVerticalOffset) {
+				toWrite = withHighlight(toWrite, *t.cursorColor)
+			}
+			renderTarget.WriteString(toWrite)
+			// NOTE: we directly recompute the number of terminal cells the string takes up
+			// because we may have added extra length to it with any extra styling we add for
+			// render
+			currHorizontalOffset += ansi.StringWidth(toWrite)
+		}
+		lookupTreeRows.ReplaceOrInsert(terminalRow{ chars: lookupTreeRowChars, pos: currVerticalOffset })
+		currVerticalOffset ++
+	}
+	renderTargetStr := t.baseStyle.Render(renderTarget.String())	
+	return renderTargetStr, terminalLookupTable
 }
 
 func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg) tea.Cmd {

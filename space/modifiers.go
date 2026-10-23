@@ -42,7 +42,7 @@ func (mod KeyModifier) asString() string {
 // with modifiers gives you the msg.String() match for a KeyPressMessage
 // on the bubble tea package. Utilize to ensure stable ordering for with 
 // the modifiers as is consistent with package implementation
-func WithModifiers(mods []KeyModifier, char rune) string {
+func withModifiers(mods []KeyModifier, char rune) string {
 	var keyStroke strings.Builder
 	// since iotas are just strings at runtime, we can directly sort them and
 	// just use the sorted slice for enforcing ordering

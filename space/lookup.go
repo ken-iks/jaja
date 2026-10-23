@@ -7,6 +7,10 @@ import (
 type terminalChar struct {
 	char string
 	pos int
+	// byteOffset* are the offsets into the underlying
+	// data that this screen is windowing over
+	byteOffsetStart int
+	byteOffsetEnd int
 }
 
 type terminalRow struct {
