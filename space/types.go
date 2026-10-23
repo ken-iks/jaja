@@ -117,10 +117,17 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 		t.baseStyle = withPadding
 	}
 
-	leftBoundX := t.baseStyle.GetBorderLeftSize() + t.baseStyle.GetPaddingLeft() + t.baseStyle.GetMarginLeft()
-	topBoundY := t.baseStyle.GetBorderTopSize() + t.baseStyle.GetPaddingTop() + t.baseStyle.GetMarginTop()
-	rightBoundX := terminalWidth - (t.baseStyle.GetBorderRightSize() + t.baseStyle.GetPaddingRight() + t.baseStyle.GetMarginRight())
-	bottomBoundY := terminalHeight - (t.baseStyle.GetBorderBottomSize() + t.baseStyle.GetPaddingBottom() + t.baseStyle.GetMarginBottom())
+	leftBoundX := t.baseStyle.GetBorderLeftSize() + 
+					t.baseStyle.GetPaddingLeft() + 
+					t.baseStyle.GetMarginLeft()
+	topBoundY := t.baseStyle.GetBorderTopSize() + 
+					t.baseStyle.GetPaddingTop() + 
+					t.baseStyle.GetMarginTop()
+	
+	rightBoundX := terminalWidth - 
+		(t.baseStyle.GetBorderRightSize() + t.baseStyle.GetPaddingRight() + t.baseStyle.GetMarginRight())
+	bottomBoundY := terminalHeight - 
+		(t.baseStyle.GetBorderBottomSize() + t.baseStyle.GetPaddingBottom() + t.baseStyle.GetMarginBottom())
 
 	t.bounds = &SpaceBounds{
 		TopLeft: TerminalCell{ leftBoundX, topBoundY },
@@ -201,7 +208,7 @@ func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
 		paddedLineNum := withRightPad(lineNum, 5)
 		// recall that you can nest stylings in the case where its not
 		// different color configs
-		coloredLineNum := withColor(paddedLineNum, color.Gray{}) // TODO: if cursor is on row make the num white
+		coloredLineNum := withColor(paddedLineNum, lipgloss.Blue) // TODO: if cursor is on row make the num white
 		renderTarget.WriteString(coloredLineNum)
 		currHorizontalOffset += ansi.StringWidth(coloredLineNum)
 		
@@ -242,15 +249,16 @@ func (t *TextSpace) withFileTitle(target, fname string) string {
 }
 
 func (t *TextSpace) withScrollBars(target string) string {
+	// TODO: add cleanup for all the float 64 computation stuff
 	baseLayer := lipgloss.NewLayer(target)
 	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 3 
-	horizontalBarX := ((t.viewWindow.startOffsetIntoLine / t.content.longestLine) *  t.bounds.SizeX) + t.bounds.TopLeft.X + 5 // NOTE: add the 5 for the line num padding. TODO fix hack
+	horizontalBarX := int(math.Floor(((float64(t.viewWindow.startOffsetIntoLine) / float64(t.content.longestLine)) *  float64(t.bounds.SizeX)))) + t.bounds.TopLeft.X + 5 // NOTE: add the 5 for the line num padding. TODO fix hack
 	horizontalBarSize := min(1.0, float64(t.bounds.SizeX) / float64(t.content.longestLine)) * float64(t.bounds.SizeX)
 	horizontalBar := withHighlight(strings.Repeat(".", int(math.Floor(horizontalBarSize))), lipgloss.White)
 	horizontalBarLayer := lipgloss.NewLayer(horizontalBar).X(horizontalBarX).Y(horizontalBarY).Z(1)
 	
 	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 9
-	verticalBarY := ((t.viewWindow.startLine / t.content.lineCount) *  t.bounds.SizeY) + t.bounds.TopLeft.Y
+	verticalBarY := int(math.Floor(((float64(t.viewWindow.startLine) / float64(t.content.lineCount))) *  float64(t.bounds.SizeY))) + t.bounds.TopLeft.Y
 	verticalBarSize := min(1.0, float64(t.bounds.SizeY) / float64(t.content.lineCount)) * float64(t.bounds.SizeY)
 	verticalBar := withHighlight(strings.Repeat(".\n", int(math.Floor(verticalBarSize))), lipgloss.White)
 	verticalBarLayer := lipgloss.NewLayer(verticalBar).X(verticalBarX).Y(verticalBarY).Z(1)
@@ -262,6 +270,31 @@ func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg
 	return func(msg tea.MouseMsg) tea.Cmd {
 		// TODO: can add handling for all of the other types
 		switch msg.(type) {
+			case tea.MouseWheelMsg:
+				mouse := msg.Mouse()
+				if mouse.X < t.bounds.TopLeft.X || mouse.Y < t.bounds.TopLeft.Y {
+					return nil
+				}
+				switch mouse.Button {
+					case tea.MouseWheelUp, tea.MouseWheelDown:
+						isVerticalScroll := mouse.Y < t.bounds.TopLeft.Y + t.bounds.SizeY
+						if isVerticalScroll {
+							if t.content.lineCount < t.bounds.SizeY {
+								// can only scroll if there is enough lines
+								return nil
+							}
+							if mouse.Button == tea.MouseWheelDown {
+								potentialNewStart := t.viewWindow.startLine + 1
+								t.viewWindow.startLine = min(potentialNewStart, t.content.lineCount - t.bounds.SizeY)
+							} else {
+								potentialNewStart := t.viewWindow.startLine - 1
+								t.viewWindow.startLine = max(0, potentialNewStart)
+							}
+							return nil
+						}
+						// with vertical scrol
+					
+				}
 			case tea.MouseMotionMsg:
 				// if i have an active click during mouse motion, it means I
 				// am in the middle of a highlight drag

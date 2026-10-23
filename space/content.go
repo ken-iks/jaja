@@ -45,12 +45,12 @@ func (t *TextContent) Rows(startRow, maxRows int) iter.Seq2[int, TextRow] {
 				return
 			}
 			if i >= startRow {
+				counter++
 				if !yield(i, TextRow{ row, currOffset }) {
 					return
 				}
 			}
 			currOffset += len(row)
-			counter++
 		}
 	}
 }
