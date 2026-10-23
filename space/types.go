@@ -3,7 +3,7 @@ package space
 import (
 	"bytes"
 	"image/color"
-	"slices"
+
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -72,12 +72,12 @@ type TextSpace struct {
 // at this point the text space is not yet ready to be put
 // to use - bounds still need to be set
 func NewTextSpace(maxSize int, showOutline bool) *TextSpace {
-	line := bytes.Repeat([]byte("."), maxSize)
-	content := bytes.Join(slices.Repeat([][]byte{ line }, maxSize), []byte("/n"))
+	line := append(bytes.Repeat([]byte("."), maxSize), byte('\n'))
+	rows := bytes.Repeat(line, maxSize)
 	return &TextSpace{
 		showOutline: showOutline,
 		viewWindow: TextContentWindow{ 0, 0 },
-		content: NewTextContent(content) ,
+		content: NewTextContent(rows) ,
 	}
 }
 
@@ -205,6 +205,7 @@ func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
 			currHorizontalOffset += ansi.StringWidth(toWrite)
 		}
 		lookupTreeRows.ReplaceOrInsert(terminalRow{ chars: lookupTreeRowChars, pos: currVerticalOffset })
+		renderTarget.WriteString("\n") // renderer owns new line rendering so it can handle sizing
 		currVerticalOffset ++
 	}
 	renderTargetStr := t.baseStyle.Render(renderTarget.String())	
