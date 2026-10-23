@@ -106,7 +106,8 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 	withBorder := withPadding.
 		BorderStyle(lipgloss.NormalBorder()).
 		BorderForeground(lipgloss.White).
-		Padding(2)
+		BorderTopBackground(lipgloss.White).
+		PaddingTop(2)
 	if t.showOutline {
 		t.baseStyle = withBorder
 	} else {
@@ -208,8 +209,24 @@ func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
 		renderTarget.WriteString("\n") // renderer owns new line rendering so it can handle sizing
 		currVerticalOffset ++
 	}
-	renderTargetStr := t.baseStyle.Render(renderTarget.String())	
+	renderTargetStr := t.withFileTitle(t.baseStyle.Render(renderTarget.String()), "ken.txt")
 	return renderTargetStr, terminalLookupTable
+}
+
+// Adds the file title overlayed on top of the top border
+func (t *TextSpace) withFileTitle(target, fname string) string {
+	//padding is 2 TODO: centralize that somewhere
+	borderTitleY := t.bounds.TopLeft.Y - 3
+	borderCenterX := (t.bounds.TopLeft.X + t.bounds.SizeX) / 2
+	// have to shift the title back by half its size so we get
+	// valid centered text (layers X/Y sets the top left corner)
+	borderTitleX := borderCenterX - (len(fname) / 2)
+	titleStyle := lipgloss.NewStyle().Background(lipgloss.White).Foreground(lipgloss.Black)
+	// NOTE: between layers the nested color bug doesnt exist - but be cautious
+	// not to carelessly do this kind of pattern within a given layer
+	titleLayer := lipgloss.NewLayer(titleStyle.Render(fname)).X(borderTitleX).Y(borderTitleY).Z(1)
+	baseLayer := lipgloss.NewLayer(target)
+	return lipgloss.NewCompositor(baseLayer, titleLayer).Render()
 }
 
 func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg) tea.Cmd {
