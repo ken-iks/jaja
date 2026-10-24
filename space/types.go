@@ -35,6 +35,10 @@ type TerminalCell struct {
 	Y int
 }
 
+// This is the number of terminal cells reserved at the start of each
+// row for line numbers
+const lineNumWidth = 5
+
 // Generic object representing the bounds of a 'space' on
 // the terminal. TopLeft is the very first addressable terminal
 // cell in the space (in its top left)
@@ -205,14 +209,14 @@ func (t *TextSpace) renderHandler() (string, terminalScreenLookup) {
 		lookupTreeRowChars := btree.NewG[terminalChar](32, func(a, b terminalChar) bool { return a.pos < b.pos })
 		// add greyed line number that takes up at most 5 cells
 		lineNum := fmt.Sprintf("%d", i+1)
-		paddedLineNum := withRightPad(lineNum, 5)
+		paddedLineNum := withRightPad(lineNum, lineNumWidth)
 		// recall that you can nest stylings in the case where its not
 		// different color configs
 		coloredLineNum := withColor(paddedLineNum, lipgloss.Blue) // TODO: if cursor is on row make the num white
 		renderTarget.WriteString(coloredLineNum)
 		currHorizontalOffset += ansi.StringWidth(coloredLineNum)
 		
-		for char := range row.Chars(t.viewWindow.startOffsetIntoLine, t.bounds.SizeX) {
+		for char := range row.Chars(t.viewWindow.startOffsetIntoLine, t.textWidth()) {
 			toWrite := char.raw
 			lookupTreeRowChars.ReplaceOrInsert(terminalChar{ char: toWrite, pos: currHorizontalOffset })
 			if t.activeDrag != nil && t.isInsideDragRange(currHorizontalOffset, currVerticalOffset) {
@@ -251,10 +255,15 @@ func (t *TextSpace) withFileTitle(target, fname string) string {
 func (t *TextSpace) withScrollBars(target string) string {
 	// TODO: add cleanup for all the float 64 computation stuff
 	baseLayer := lipgloss.NewLayer(target)
-	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 3 
-	horizontalBarX := int(math.Floor(((float64(t.viewWindow.startOffsetIntoLine) / float64(t.content.longestLine)) *  float64(t.bounds.SizeX)))) + t.bounds.TopLeft.X + 5 // NOTE: add the 5 for the line num padding. TODO fix hack
-	horizontalBarSize := min(1.0, float64(t.bounds.SizeX) / float64(t.content.longestLine)) * float64(t.bounds.SizeX)
-	horizontalBar := withHighlight(strings.Repeat(".", int(math.Floor(horizontalBarSize))), lipgloss.White)
+	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 3
+	trackWidth := t.textWidth()
+	horizontalBarSize := max(1, int(math.Floor(min(1.0, float64(trackWidth) / float64(t.content.longestLine)) * float64(trackWidth))))
+	scrollProgress := 0.0
+	if maxScroll := t.maxHorizontalScroll(); maxScroll > 0 {
+		scrollProgress = float64(t.viewWindow.startOffsetIntoLine) / float64(maxScroll)
+	}
+	horizontalBarX := int(math.Round(scrollProgress * float64(trackWidth - horizontalBarSize))) + t.bounds.TopLeft.X + lineNumWidth
+	horizontalBar := withHighlight(strings.Repeat(".", horizontalBarSize), lipgloss.White)
 	horizontalBarLayer := lipgloss.NewLayer(horizontalBar).X(horizontalBarX).Y(horizontalBarY).Z(1)
 	
 	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 9
@@ -264,6 +273,36 @@ func (t *TextSpace) withScrollBars(target string) string {
 	verticalBarLayer := lipgloss.NewLayer(verticalBar).X(verticalBarX).Y(verticalBarY).Z(1)
 
 	return lipgloss.NewCompositor(baseLayer, horizontalBarLayer, verticalBarLayer).Render()
+}
+
+func (t *TextSpace) textWidth() int {
+	return t.bounds.SizeX - lineNumWidth
+}
+
+func (t *TextSpace) maxHorizontalScroll() int {
+	return max(0, t.content.longestLine - t.textWidth())
+}
+
+func (t *TextSpace) scrollHorizontal(dir bool) {
+	if t.maxHorizontalScroll() == 0 {
+		return // cant scroll
+	}
+	if dir {
+		// NOTE: I technically need to do this for every line? If a given line has uneven sizes
+		// of first chars?
+		nextChar, err := t.content.GetNextChar(t.viewWindow.startLine, t.viewWindow.startOffsetIntoLine)
+		if err != nil {
+			return
+		}
+		potentialNewStart := nextChar.offsetIntoLine + len(nextChar.raw)
+		t.viewWindow.startOffsetIntoLine = min(t.maxHorizontalScroll(), potentialNewStart)
+	} else {
+		prevChar, err := t.content.GetPrevChar(t.viewWindow.startLine, t.viewWindow.startOffsetIntoLine)
+		if err != nil {
+			return
+		}
+		t.viewWindow.startOffsetIntoLine = max(0, prevChar.offsetIntoLine)
+	}
 }
 
 func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg) tea.Cmd {
@@ -277,6 +316,8 @@ func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg
 				}
 				switch mouse.Button {
 					case tea.MouseWheelUp, tea.MouseWheelDown:
+						// if i am doing a vertical scroll but beneath the bottom of the 
+						// document editor - then we count it as a horizontal scroll
 						isVerticalScroll := mouse.Y < t.bounds.TopLeft.Y + t.bounds.SizeY
 						if isVerticalScroll {
 							if t.content.lineCount < t.bounds.SizeY {
@@ -291,9 +332,13 @@ func (t *TextSpace) mouseHandler(tbl terminalScreenLookup) func(msg tea.MouseMsg
 								t.viewWindow.startLine = max(0, potentialNewStart)
 							}
 							return nil
+						} else {
+							t.scrollHorizontal(mouse.Button == tea.MouseWheelDown)
 						}
-						// with vertical scrol
-					
+					case tea.MouseWheelLeft:
+						t.scrollHorizontal(false)
+					case tea.MouseWheelRight:
+						t.scrollHorizontal(true)
 				}
 			case tea.MouseMotionMsg:
 				// if i have an active click during mouse motion, it means I

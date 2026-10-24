@@ -2,6 +2,7 @@ package space
 
 import (
 	"bytes"
+	"errors"
 	"iter"
 
 	"github.com/rivo/uniseg"
@@ -21,6 +22,7 @@ type TextRow struct {
 type TextChar struct {
 	raw string
 	offset int
+	offsetIntoLine int
 }
 
 func NewTextContent(content []byte) TextContent {
@@ -68,9 +70,63 @@ func (t *TextRow) Chars(startOffset int, maxCellCountPerRow int) iter.Seq[TextCh
 			if cellCount > maxCellCountPerRow {
 				return
 			}
-			if !yield(TextChar{ g.Str(), t.offset + startOffsetIntoRow }) {
+			if !yield(TextChar{ g.Str(), t.offset + startOffsetIntoRow, startOffsetIntoRow }) {
 				return
 			}
 		}
 	}
+}
+func (t *TextContent) GetPrevChar(rowNum, rowOffset int) (*TextChar, error) {
+	row, found := t.getRow(rowNum)
+	if !found {
+		return nil, errors.New("could not locate row")
+	}
+	char, found := row.getPrevChar(rowOffset)
+	if !found {
+		return nil, errors.New("could not locate character on row")
+	}
+	return &char, nil
+}
+func (t *TextContent) GetNextChar(rowNum, rowOffset int) (*TextChar, error) {
+	row, found := t.getRow(rowNum)
+	if !found {
+		return nil, errors.New("could not locate row")
+	}
+	char, found := row.getNextChar(rowOffset)
+	if !found {
+		return nil, errors.New("could not locate character on row")
+	}
+	return &char, nil
+}
+
+func (t *TextContent) getRow(rowNum int) (TextRow, bool) {
+	for i, r := range t.Rows(0, rowNum) {
+		if i == rowNum {
+			return r, true
+		}
+	}
+	return TextRow{}, false
+}
+
+func (t *TextRow) getNextChar(startOffset int) (TextChar, bool) {
+	g := uniseg.NewGraphemes(string(t.raw))
+	for g.Next() {
+		offsetIntoRow, _ := g.Positions()
+		if offsetIntoRow >= startOffset {
+			return TextChar{ g.Str(), t.offset + offsetIntoRow, offsetIntoRow }, true
+		}
+	}
+	return TextChar{}, false
+}
+
+func (t *TextRow) getPrevChar(startOffset int) (TextChar, bool) {
+	g := uniseg.NewGraphemes(string(t.raw))
+	prev := TextChar{}
+	for g.Next() {
+		offsetIntoRow, _ := g.Positions()
+		if offsetIntoRow < startOffset {
+			prev = TextChar{ g.Str(), t.offset + offsetIntoRow, offsetIntoRow }
+		}
+	}
+	return prev, prev != TextChar{}
 }
