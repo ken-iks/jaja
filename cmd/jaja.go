@@ -26,7 +26,7 @@ var qide = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		switch args[0] {
 			case "test":
-				s := space.NewTextSpace(200, true)
+				s := space.NewTextSpace(true)
 				p := tea.NewProgram(s)
 				if _, err := p.Run(); err != nil {
 					return err

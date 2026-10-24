@@ -1,7 +1,6 @@
 package space
 
 import (
-	"bytes"
 	"fmt"
 	"image/color"
 	"math"
@@ -77,13 +76,11 @@ type TextSpace struct {
 
 // at this point the text space is not yet ready to be put
 // to use - bounds still need to be set
-func NewTextSpace(maxSize int, showOutline bool) *TextSpace {
-	line := append(bytes.Repeat([]byte("."), maxSize), byte('\n'))
-	rows := bytes.Repeat(line, maxSize)
+func NewTextSpace(showOutline bool) *TextSpace {
 	return &TextSpace{
 		showOutline: showOutline,
 		viewWindow: TextContentWindow{ 0, 0 },
-		content: NewTextContent(rows) ,
+		content: NewTextContent([]byte{}) ,
 	}
 }
 
@@ -120,7 +117,9 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 	} else {
 		t.baseStyle = withPadding
 	}
-
+	t.baseStyle = t.baseStyle.
+		Width(terminalWidth - (2 * paddingW)).
+		Height(terminalHeight - (2 * paddingH))
 	leftBoundX := t.baseStyle.GetBorderLeftSize() + 
 					t.baseStyle.GetPaddingLeft() + 
 					t.baseStyle.GetMarginLeft()
@@ -138,6 +137,7 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 		SizeX: rightBoundX - leftBoundX,
 		SizeY: bottomBoundY - topBoundY,
 	}
+	t.cursorPos = &TerminalCell{ leftBoundX + lineNumWidth, topBoundY }
 }
 
 func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
