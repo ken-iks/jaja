@@ -6,8 +6,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-type StyledString = string
-
 func withHighlight(s string, c color.Color) string {
 	style := lipgloss.NewStyle().Background(c)
 	return style.Render(s)

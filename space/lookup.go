@@ -4,46 +4,76 @@ import (
 	"github.com/google/btree"
 )
 
-type terminalChar struct {
+type TerminalChar struct {
 	char string
+	// pos is the terminal screen cell offset into this row at the start
+	// of the character, which is mostly not the actual grapheme offset into
+	// the line (since we will render other things on the screen like line num)
 	pos int
-	// byteOffset* are the offsets into the underlying
-	// data that this screen is windowing over
-	byteOffsetStart int
-	byteOffsetEnd int
+
+	// the position of the start of this char into the underlying document
+	docPos *DocumentCoordinate
 }
 
-type terminalRow struct {
-	chars *btree.BTreeG[terminalChar]
-	pos int
+type TerminalRow struct {
+	chars *btree.BTreeG[TerminalChar]
+	// pos is the terminal screen row number, which is not necessarily
+	// the row in the underlying data
+	pos int 
+
+	// size is the number of characters (grapheme clusters) rendered on the
+	// line
+	size int
+
+	// the position of the start of the row into the underlying document
+	docPos *DocumentCoordinate
 }
 
-type terminalScreenLookup struct {
-	rows *btree.BTreeG[terminalRow] 
+type TerminalScreenLookup struct {
+	rows *btree.BTreeG[TerminalRow] 
 }
-
-// getClosestHorizontalPoint will return the terminal cell (i,j) that is the leftmost
-// closest point for which we have characters rendered on the terminal.
-// Concretley, this means the greatest (i, j) for which j==y&&i<x
-// Will return (nil ,false) if there are no characters rendered on that row
-func (t *terminalScreenLookup) getClosestHorizontalPoint(x, y int) (*TerminalCell, bool) {
+ 
+// returns the character that is the rightmost closest to the input x,y screen
+// coordinates
+// if x > row(y).size - we return false, since there is not a character on the right
+// of the screen pos. 
+func (t *TextSpace) GetClosestChar(x, y int) (*TerminalChar, bool) {
 	// note: we can use a probe key with just our pos set because Get uses
 	// our less function for comparison and we only compare that struct field
-	row, found := t.rows.Get(terminalRow{ pos: y }) 
+	row, found := t.terminalLookupTable.rows.Get(TerminalRow{ pos: y }) 
 	if !found {
 		return nil, false
 	}
-	var closest *terminalChar
-	row.chars.Ascend(func(item terminalChar) bool {
-		isLess := item.pos < x
+	var closest *TerminalChar
+	row.chars.Ascend(func(item TerminalChar) bool {
+		isLess := item.pos <= x
 		if isLess {
-			closest = &item
 			return true
 		}
+		// this gets the first item that is not less than the
+		// x, y pos
+		closest = &item
 		return false
 	})
+	
 	if closest == nil {
-		return nil, false // this means we didnt have any chars in range before us
+		firstCharOnLine, found := row.chars.Min()
+		if !found {
+			// this means the line is empty! so use the offset of the byte
+			// offset of the row itself, so char is empty string at the start
+			// of the line!
+			firstCharOnLine = TerminalChar{ 
+				"", 
+				t.bounds.TopLeft.X + lineNumWidth,
+				row.docPos,
+			}
+		}
+		closest = &firstCharOnLine
 	}
-	return &TerminalCell{ closest.pos, row.pos }, true
+	return closest, true
+}
+
+func (t *TextSpace) GetClosestRow(y int) (*TerminalRow, bool) {
+	row, found := t.terminalLookupTable.rows.Get(TerminalRow{ pos: y }) 
+	return &row, found
 }

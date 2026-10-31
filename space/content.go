@@ -35,6 +35,8 @@ func NewTextContent(content []byte) TextContent {
 	return TextContent{ counter, longest, content  }
 }
 
+// Non-optimized iterators for the text content. For the optimized iterators
+// see lookup.go
 func (t *TextContent) Rows(startRow, maxRows int) iter.Seq2[int, TextRow] {
 	return func(yield func(int, TextRow) bool) {
 		currOffset := 0
@@ -52,7 +54,7 @@ func (t *TextContent) Rows(startRow, maxRows int) iter.Seq2[int, TextRow] {
 					return
 				}
 			}
-			currOffset += len(row)
+			currOffset += len(row) + len("\n")
 		}
 	}
 }
@@ -76,6 +78,7 @@ func (t *TextRow) Chars(startOffset int, maxCellCountPerRow int) iter.Seq[TextCh
 		}
 	}
 }
+
 func (t *TextContent) GetPrevChar(rowNum, rowOffset int) (*TextChar, error) {
 	row, found := t.getRow(rowNum)
 	if !found {
