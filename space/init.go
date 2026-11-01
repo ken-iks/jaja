@@ -47,5 +47,5 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 		SizeX: rightBoundX - leftBoundX,
 		SizeY: bottomBoundY - topBoundY,
 	}
-	t.cursorPos = &DocumentCoordinate{ 0, 0, 0 }
+	t.cursorPos = DocumentCoordinate{ 0, 0 }
 }

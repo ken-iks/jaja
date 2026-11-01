@@ -22,7 +22,7 @@ func (t *TextSpace) renderHandler() string {
 	// This is the vertical offset in terms of the terminal cells
 	currVerticalOffset := t.bounds.TopLeft.Y
 	
-	for i, row := range t.content.Rows(t.viewWindow.startLine, t.bounds.SizeY) {
+	for i, row := range t.content.Rows(t.viewWindow.LineNum, t.bounds.SizeY) {
 		// this is horizontal offset in terms of terminal cells
 		currHorizontalOffset := t.bounds.TopLeft.X
 		lookupTreeRowChars := btree.NewG[TerminalChar](32, func(a, b TerminalChar) bool { return a.pos < b.pos })
@@ -36,9 +36,9 @@ func (t *TextSpace) renderHandler() string {
 		// This is the horizontal offset in terms of the terminal cells
 		currHorizontalOffset += ansi.StringWidth(coloredLineNum)
 		charCount := 0
-		for char := range row.Chars(t.viewWindow.startOffsetIntoLine, t.textWidth()) {
+		for char := range row.Chars(t.viewWindow.GraphemeIdx, t.textWidth()) {
 			toWrite := char.raw
-			documentPosition := DocumentCoordinate{ LineNum: row.offset, GraphemeIdx: charCount, GlobalOffset: char.offset }
+			documentPosition := DocumentCoordinate{ LineNum: i, GraphemeIdx: t.viewWindow.GraphemeIdx + charCount }
 			lookupTreeRowChars.ReplaceOrInsert(TerminalChar{ char: toWrite, pos: currHorizontalOffset, docPos: &documentPosition })
 			if t.activeDrag != nil && t.isInsideDragRange(currHorizontalOffset, currVerticalOffset) {
 				toWrite = withHighlight(toWrite, *t.cursorColor)
@@ -50,7 +50,7 @@ func (t *TextSpace) renderHandler() string {
 			currHorizontalOffset += ansi.StringWidth(toWrite)
 			charCount++
 		}
-		documentPosition := DocumentCoordinate{ LineNum: row.offset, GraphemeIdx: 0 }
+		documentPosition := DocumentCoordinate{ LineNum: i, GraphemeIdx: t.viewWindow.GraphemeIdx }
 		lookupTreeRows.ReplaceOrInsert(TerminalRow{ chars: lookupTreeRowChars, pos: currVerticalOffset, size: charCount, docPos: &documentPosition })
 		renderTarget.WriteString("\n") // renderer owns new line rendering so it can handle sizing
 		currVerticalOffset ++
@@ -81,17 +81,17 @@ func (t *TextSpace) withScrollBars(target string) string {
 	baseLayer := lipgloss.NewLayer(target)
 	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 3
 	trackWidth := t.textWidth()
-	horizontalBarSize := max(1, int(math.Floor(min(1.0, float64(trackWidth) / float64(t.content.longestLine)) * float64(trackWidth))))
+	horizontalBarSize := max(1, int(math.Floor(min(1.0, float64(trackWidth) / float64(t.content.longestLineGraphemes)) * float64(trackWidth))))
 	scrollProgress := 0.0
 	if maxScroll := t.maxHorizontalScroll(); maxScroll > 0 {
-		scrollProgress = float64(t.viewWindow.startOffsetIntoLine) / float64(maxScroll)
+		scrollProgress = float64(t.viewWindow.GraphemeIdx) / float64(maxScroll)
 	}
 	horizontalBarX := int(math.Round(scrollProgress * float64(trackWidth - horizontalBarSize))) + t.bounds.TopLeft.X + lineNumWidth
 	horizontalBar := withHighlight(strings.Repeat(".", horizontalBarSize), lipgloss.White)
 	horizontalBarLayer := lipgloss.NewLayer(horizontalBar).X(horizontalBarX).Y(horizontalBarY).Z(1)
 	
 	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 9
-	verticalBarY := int(math.Floor(((float64(t.viewWindow.startLine) / float64(t.content.lineCount))) *  float64(t.bounds.SizeY))) + t.bounds.TopLeft.Y
+	verticalBarY := int(math.Floor(((float64(t.viewWindow.LineNum) / float64(t.content.lineCount))) *  float64(t.bounds.SizeY))) + t.bounds.TopLeft.Y
 	verticalBarSize := min(1.0, float64(t.bounds.SizeY) / float64(t.content.lineCount)) * float64(t.bounds.SizeY)
 	verticalBar := withHighlight(strings.Repeat(".\n", int(math.Floor(verticalBarSize))), lipgloss.White)
 	verticalBarLayer := lipgloss.NewLayer(verticalBar).X(verticalBarX).Y(verticalBarY).Z(1)

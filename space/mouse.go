@@ -23,11 +23,11 @@ func (t *TextSpace) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
 								return nil
 							}
 							if mouse.Button == tea.MouseWheelDown {
-								potentialNewStart := t.viewWindow.startLine + 1
-								t.viewWindow.startLine = min(potentialNewStart, t.content.lineCount - t.bounds.SizeY)
+								potentialNewStart := t.viewWindow.LineNum + 1
+								t.viewWindow.LineNum = min(potentialNewStart, t.content.lineCount - t.bounds.SizeY)
 							} else {
-								potentialNewStart := t.viewWindow.startLine - 1
-								t.viewWindow.startLine = max(0, potentialNewStart)
+								potentialNewStart := t.viewWindow.LineNum - 1
+								t.viewWindow.LineNum = max(0, potentialNewStart)
 							}
 							return nil
 						} else {
@@ -42,8 +42,8 @@ func (t *TextSpace) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
 				// if i have an active click during mouse motion, it means I
 				// am in the middle of a highlight drag
 				if mouse := msg.Mouse(); mouse.Button == tea.MouseLeft {
-					tailPosOrNil := t.getClosestTerminalCell(mouse)
-					if tailPosOrNil == nil {
+					tailCharOrNil := t.getClosestTerminalCell(mouse)
+					if tailCharOrNil == nil {
 						return nil
 					}
 					// if I am already in an active drag, then I just have to update
@@ -51,15 +51,15 @@ func (t *TextSpace) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
 					// the current cursor is (since this will be where the last mouse click)
 					// event put us
 					if t.activeDrag != nil {
-						t.activeDrag.end = TerminalCell{ tailPosOrNil.X, tailPosOrNil.Y }
+						t.activeDrag.End = *tailCharOrNil.docPos
 						return nil
 					}
 					// NOTE: assumption here is that I cant be in a drag with an active mouse
 					// motion if there is not an acitve cursor set (there must have been a click
 					// event first)
-					t.activeDrag = &SpaceRange{ 
-						start: TerminalCell{ t.cursorPos.X, t.cursorPos.Y },
-						end: TerminalCell{ tailPosOrNil.X, tailPosOrNil.Y },
+					t.activeDrag = &DocumentCoordinateRange{
+						Start: t.cursorPos,
+						End: *tailCharOrNil.docPos,
 					}
 				}
 			case tea.MouseClickMsg, tea.MouseReleaseMsg:
@@ -70,12 +70,12 @@ func (t *TextSpace) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
 				mouse := msg.Mouse()
 				switch mouse.Button {
 					case tea.MouseLeft:
-						cursorOrNil := t.getClosestTerminalCell(mouse)
-						if cursorOrNil == nil {
+						charOrNil := t.getClosestTerminalCell(mouse)
+						if charOrNil == nil {
 							return nil
 						}
 						return func() tea.Msg { 
-							return message_SET_CURSOR_POS{ cursorOrNil.X, cursorOrNil.Y } 
+							return message_SET_CURSOR_POS{ *charOrNil.docPos } 
 						}
 				}
 		}
@@ -88,33 +88,23 @@ func (t *TextSpace) scrollHorizontal(dir bool) {
 		return // cant scroll
 	}
 	if dir {
-		// NOTE: I technically need to do this for every line? If a given line has uneven sizes
-		// of first chars?
-		nextChar, err := t.content.GetNextChar(t.viewWindow.startLine, t.viewWindow.startOffsetIntoLine)
-		if err != nil {
-			return
-		}
-		potentialNewStart := nextChar.offsetIntoLine + len(nextChar.raw)
-		t.viewWindow.startOffsetIntoLine = min(t.maxHorizontalScroll(), potentialNewStart)
+		t.viewWindow.GraphemeIdx = min(t.maxHorizontalScroll(), t.viewWindow.GraphemeIdx + 1)
 	} else {
-		prevChar, err := t.content.GetPrevChar(t.viewWindow.startLine, t.viewWindow.startOffsetIntoLine)
-		if err != nil {
-			return
-		}
-		t.viewWindow.startOffsetIntoLine = max(0, prevChar.offsetIntoLine)
+		t.viewWindow.GraphemeIdx = max(0, t.viewWindow.GraphemeIdx - 1)
 	}
 }
 
 
 func (t *TextSpace) isInsideDragRange(x,y int) bool {
-	return min(t.activeDrag.start.X, t.activeDrag.end.X) <= x &&
-			max(t.activeDrag.start.X, t.activeDrag.end.X) >= x &&
-			min(t.activeDrag.start.Y, t.activeDrag.end.Y) <= y &&
-			max(t.activeDrag.start.Y, t.activeDrag.end.Y) >= y
+	activeDrag := t.GetTerminalCoordinateRange(t.activeDrag, t.terminalLookupTable)
+	return min(activeDrag.start.X, activeDrag.end.X) <= x &&
+			max(activeDrag.start.X, activeDrag.end.X) >= x &&
+			min(activeDrag.start.Y, activeDrag.end.Y) <= y &&
+			max(activeDrag.start.Y, activeDrag.end.Y) >= y
 }
 
 // returns nil if there is no terminal cell on the row that the mouse is
-func (t *TextSpace) getClosestTerminalCell(mouse tea.Mouse) *TerminalCell {
+func (t *TextSpace) getClosestTerminalCell(mouse tea.Mouse) *TerminalChar {
 	if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X || 
 	t.bounds.TopLeft.X + lineNumWidth > mouse.X ||
 	t.bounds.TopLeft.Y + t.bounds.SizeY  < mouse.Y ||
@@ -126,5 +116,5 @@ func (t *TextSpace) getClosestTerminalCell(mouse tea.Mouse) *TerminalCell {
 		return nil
 	}
 	// this is the char closest to that pos.
-	return &TerminalCell{ X: char.pos, Y: mouse.Y }
+	return char
 }

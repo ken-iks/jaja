@@ -10,7 +10,7 @@ import (
 
 type TextContent struct {
 	lineCount int
-	longestLine int // size (in bytes) of longest line
+	longestLineGraphemes int // number of graphemes in the longest line
 	raw []byte
 }
 
@@ -29,7 +29,7 @@ func NewTextContent(content []byte) TextContent {
 	longest := 0
 	counter := 0
 	for row := range bytes.SplitSeq(content, []byte("\n")) {
-		longest = max(longest, len(row))
+		longest = max(longest, uniseg.GraphemeClusterCount(string(row)))
 		counter++
 	}
 	return TextContent{ counter, longest, content  }
@@ -59,14 +59,19 @@ func (t *TextContent) Rows(startRow, maxRows int) iter.Seq2[int, TextRow] {
 	}
 }
 
-func (t *TextRow) Chars(startOffset int, maxCellCountPerRow int) iter.Seq[TextChar] {
+func (t *TextRow) Chars(startGrapheme int, maxCellCountPerRow int) iter.Seq[TextChar] {
 	return func(yield func(TextChar) bool) {
 		// iterating over terminal chars is useful since what we render
 		// to the screen is not going to be the same bytes that are written
 		// to disk 
 		cellCount := 0
+		idx := 0
 		g := uniseg.NewGraphemes(string(t.raw))
 		for g.Next() {
+			if idx < startGrapheme {
+				idx++
+				continue
+			}
 			startOffsetIntoRow, _ := g.Positions()
 			cellCount += g.Width()
 			if cellCount > maxCellCountPerRow {
@@ -75,31 +80,60 @@ func (t *TextRow) Chars(startOffset int, maxCellCountPerRow int) iter.Seq[TextCh
 			if !yield(TextChar{ g.Str(), t.offset + startOffsetIntoRow, startOffsetIntoRow }) {
 				return
 			}
+			idx ++
 		}
 	}
 }
 
-func (t *TextContent) GetPrevChar(rowNum, rowOffset int) (*TextChar, error) {
+func (t *TextContent) GetOffset(rowNum, graphemeIdx int) (int, error) {
 	row, found := t.getRow(rowNum)
 	if !found {
-		return nil, errors.New("could not locate row")
+		return 0, errors.New("could not locate row")
 	}
-	char, found := row.getPrevChar(rowOffset)
-	if !found {
-		return nil, errors.New("could not locate character on row")
+	if graphemeIdx == 0 {
+		return row.offset, nil
 	}
-	return &char, nil
+	g := uniseg.NewGraphemes(string(row.raw))
+	count := 0
+	for g.Next() {
+		if count == graphemeIdx {
+			offsetIntoRow, _ := g.Positions()
+			return row.offset + offsetIntoRow, nil
+		}
+		count++
+	}
+	// if there is no char, that means I am inserting to the end of the line
+	return row.offset + len(row.raw), nil
 }
-func (t *TextContent) GetNextChar(rowNum, rowOffset int) (*TextChar, error) {
+
+func (t *TextContent) GetChar(rowNum, graphemeIdx int) (*TextChar, error) {
 	row, found := t.getRow(rowNum)
 	if !found {
 		return nil, errors.New("could not locate row")
 	}
-	char, found := row.getNextChar(rowOffset)
-	if !found {
-		return nil, errors.New("could not locate character on row")
+	g := uniseg.NewGraphemes(string(row.raw))
+	idx := 0
+	for g.Next() {
+		offsetIntoRow, _ := g.Positions()
+		if idx == graphemeIdx {
+			return &TextChar{ g.Str(), row.offset + offsetIntoRow, offsetIntoRow }, nil
+		}
+		idx++
 	}
-	return &char, nil
+	return nil, errors.New("could not locate that index position")
+}
+
+
+func (t *TextContent) LineLength(rowNum int) int {
+	row, found := t.getRow(rowNum)
+	if !found {
+		return 0
+	}
+	return uniseg.GraphemeClusterCount(string(row.raw))
+}
+
+func (t *TextContent) refreshMetadata() {
+	*t = NewTextContent(t.raw)
 }
 
 func (t *TextContent) getRow(rowNum int) (TextRow, bool) {
@@ -109,27 +143,4 @@ func (t *TextContent) getRow(rowNum int) (TextRow, bool) {
 		}
 	}
 	return TextRow{}, false
-}
-
-func (t *TextRow) getNextChar(startOffset int) (TextChar, bool) {
-	g := uniseg.NewGraphemes(string(t.raw))
-	for g.Next() {
-		offsetIntoRow, _ := g.Positions()
-		if offsetIntoRow >= startOffset {
-			return TextChar{ g.Str(), t.offset + offsetIntoRow, offsetIntoRow }, true
-		}
-	}
-	return TextChar{}, false
-}
-
-func (t *TextRow) getPrevChar(startOffset int) (TextChar, bool) {
-	g := uniseg.NewGraphemes(string(t.raw))
-	prev := TextChar{}
-	for g.Next() {
-		offsetIntoRow, _ := g.Positions()
-		if offsetIntoRow < startOffset {
-			prev = TextChar{ g.Str(), t.offset + offsetIntoRow, offsetIntoRow }
-		}
-	}
-	return prev, prev != TextChar{}
 }

@@ -7,50 +7,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// TextContentWindow is the window over the underlying content
-// that represents the content being currently viewed on the screen
-// This field sets the 'top left' of our content - in that it represents
-// the outermost corner of out viewable text box. The total viewable content
-// on a given render is [TextContentWindow + SpaceBounds] over the underlying
-// content []byte
-type TextContentWindow struct {
-	// which line into the text content are we starting with
-	startLine int
-	// for a given rendered line, what byte offset into the line
-	// do we start rendering from
-	startOffsetIntoLine int
-}
-
-// TerminalCell represents the terminal coordinates of a single
-// terminal cell
-type TerminalCell struct {
-	X int
-	Y int
-}
-
 // This is the number of terminal cells reserved at the start of each
 // row for line numbers
 const lineNumWidth = 5
-
-// Generic object representing the bounds of a 'space' on
-// the terminal. TopLeft is the very first addressable terminal
-// cell in the space (in its top left)
-type SpaceBounds struct {
-	TopLeft TerminalCell
-	// maximum number of terminal cells that can
-	// be displayed on a given line before horizontal
-	// scroll
-	SizeX int
-	// maximum number of rows that can be displayed
-	// without vertical scroll
-	SizeY int
-}
-
-// Generic object representing a range of cells in a Space
-type SpaceRange struct {
-	start TerminalCell
-	end TerminalCell
-}
 
 // TextSpace represents the core space on the terminal that
 // is used for rendering TerminalRow's. A TextSpace can only
@@ -59,13 +18,19 @@ type TextSpace struct {
 	bounds *SpaceBounds
 	showOutline bool
 	cursorColor *color.Color
-	cursorPos *DocumentCoordinate
+	cursorPos DocumentCoordinate
 	// activeDrag represents a cursor drag event with start being where
 	// the last click event was before the first drag event was seen
-	activeDrag *SpaceRange
+	activeDrag *DocumentCoordinateRange
 	baseStyle lipgloss.Style
 	content TextContent
-	viewWindow TextContentWindow
+	// viewWindow is the window over the underlying content
+	// that represents the content being currently viewed on the screen
+	// This field sets the 'top left' of our content - in that it represents
+	// the outermost corner of out viewable text box. The total viewable content
+	// on a given render is [viewWindow + SpaceBounds] over the underlying
+	// content []byte
+	viewWindow DocumentCoordinate
 	// the terminal lookup table can be used to efficiently traverse the
 	// terminal screen coordinate space and also convert that into the
 	// underlying byte offsets into the data
@@ -77,7 +42,7 @@ type TextSpace struct {
 func NewTextSpace(showOutline bool) *TextSpace {
 	return &TextSpace{
 		showOutline: showOutline,
-		viewWindow: TextContentWindow{ 0, 0 },
+		viewWindow: DocumentCoordinate{ 0, 0 },
 		content: NewTextContent([]byte{}) ,
 	}
 }
@@ -100,7 +65,7 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return t, nil
 		case message_SET_CURSOR_POS:
-			t.updateCursorPos(msg.x, msg.y)
+			t.cursorPos = msg.pos
 			return t, nil
 		case tea.CursorColorMsg:
 			t.cursorColor = &msg.Color
@@ -125,7 +90,7 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					t.RemoveChar()
 					return t, nil
 				case "up":
-					t.shiftCursorUp()
+					t.shiftCursorUp(false)
 					return t, nil
 				case "down":
 					t.shiftCursorDown(false)
@@ -165,7 +130,8 @@ func (t *TextSpace) View() tea.View {
 	view := tea.NewView(renderTargetStr)
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
-	cursorScreenCoords := t.cursorPos.GetTerminalCoordinates(t.terminalLookupTable)
+	
+	cursorScreenCoords := t.GetTerminalCoordinates(t.cursorPos, t.terminalLookupTable, true)
 	if cursorScreenCoords != nil {
 		view.Cursor = tea.NewCursor(cursorScreenCoords.X, cursorScreenCoords.Y)
 	}

@@ -4,6 +4,5 @@ package space
 type message_INIT_SPACE struct {}
 
 type message_SET_CURSOR_POS struct {
-	x int
-	y int 
+	pos DocumentCoordinate
 }
