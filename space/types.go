@@ -11,6 +11,8 @@ import (
 // row for line numbers
 const lineNumWidth = 5
 
+const tabWidth = 4
+
 // TextSpace represents the core space on the terminal that
 // is used for rendering TerminalRow's. A TextSpace can only
 // write terminal rows in the addressable space in the SpaceBounds

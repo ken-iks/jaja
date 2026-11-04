@@ -1,7 +1,5 @@
 package space
 
-import "github.com/charmbracelet/x/ansi"
-
 type DocumentCoordinate struct {
 	LineNum int
 	GraphemeIdx int
@@ -59,7 +57,7 @@ func (t *TextSpace) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScr
 			return &TerminalCell{ X: t.bounds.TopLeft.X + lineNumWidth, Y: row.pos }
 		}
 		if d.GraphemeIdx == last.docPos.GraphemeIdx + 1 {
-			return &TerminalCell{ X: last.pos + ansi.StringWidth(last.char), Y: row.pos }
+			return &TerminalCell{ X: last.pos + cellWidth(last.char), Y: row.pos }
 		}
 		return nil
 	}

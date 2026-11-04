@@ -12,7 +12,13 @@ func (t *TextSpace) WriteChar(s string) {
 	t.content.raw = slices.Insert(t.content.raw, offset, []byte(s)...)
 	t.content.refreshMetadata()
 	if s == "\n" {
+		// measure the indent before moving, while the cursor is still on the
+		// line enter was pressed on
+		indent := t.content.GetLineIndent(t.cursorPos.LineNum, t.cursorPos.GraphemeIdx)
 		t.shiftCursorDown(true)
+		for _ = range indent {
+			t.WriteChar("\t")
+		}
 	} else {
 		t.shiftCursorByChars(s)
 	}

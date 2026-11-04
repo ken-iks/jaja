@@ -29,7 +29,8 @@ func (t *TextSpace) setSpaceBounds(terminalWidth, terminalHeight int) {
 	}
 	t.baseStyle = t.baseStyle.
 		Width(terminalWidth - (2 * paddingW)).
-		Height(terminalHeight - (2 * paddingH))
+		Height(terminalHeight - (2 * paddingH)).
+		TabWidth(tabWidth)
 	leftBoundX := t.baseStyle.GetBorderLeftSize() + 
 					t.baseStyle.GetPaddingLeft() + 
 					t.baseStyle.GetMarginLeft()

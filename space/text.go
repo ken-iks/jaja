@@ -4,6 +4,7 @@ import (
 	"image/color"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func withHighlight(s string, c color.Color) string {
@@ -24,4 +25,14 @@ func withRightPad(s string, width int) string {
 func withHighlightAndColor(s string, hc, tc color.Color) string {
 	style := lipgloss.NewStyle().Background(hc).Foreground(tc)
 	return style.Render(s)
+}
+
+// returns the number of terminal cells an unstyled grapheme takes up once
+// rendered. tabs are special cased since lipgloss expands them to tabWidth
+// spaces, but ansi treats them as zero width control chars
+func cellWidth(grapheme string) int {
+	if grapheme == "\t" {
+		return tabWidth
+	}
+	return ansi.StringWidth(grapheme)
 }

@@ -44,10 +44,7 @@ func (t *TextSpace) renderHandler() string {
 				toWrite = withHighlight(toWrite, *t.cursorColor)
 			}
 			renderTarget.WriteString(toWrite)
-			// NOTE: we directly recompute the number of terminal cells the string takes up
-			// because we may have added extra length to it with any extra styling we add for
-			// render
-			currHorizontalOffset += ansi.StringWidth(toWrite)
+			currHorizontalOffset += cellWidth(char.raw)
 			charCount++
 		}
 		documentPosition := DocumentCoordinate{ LineNum: i, GraphemeIdx: t.viewWindow.GraphemeIdx }

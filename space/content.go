@@ -73,7 +73,7 @@ func (t *TextRow) Chars(startGrapheme int, maxCellCountPerRow int) iter.Seq[Text
 				continue
 			}
 			startOffsetIntoRow, _ := g.Positions()
-			cellCount += g.Width()
+			cellCount += cellWidth(g.Str())
 			if cellCount > maxCellCountPerRow {
 				return
 			}
@@ -130,6 +130,23 @@ func (t *TextContent) LineLength(rowNum int) int {
 		return 0
 	}
 	return uniseg.GraphemeClusterCount(string(row.raw))
+}
+
+// returns the number of tab indents on the rowNum up to the graphemeIdx
+func (t *TextContent) GetLineIndent(rowNum int, graphemeIdx int) int {
+	row, found := t.getRow(rowNum)
+	if !found {
+		return 0
+	}
+	g := uniseg.NewGraphemes(string(row.raw))
+	count := 0
+	for g.Next() {
+		if g.Str() != "\t" || count >= graphemeIdx {
+			return count
+		}
+		count++
+	}
+	return count
 }
 
 func (t *TextContent) refreshMetadata() {
