@@ -76,7 +76,7 @@ func (t *TextSpace) withFileTitle(target, fname string) string {
 func (t *TextSpace) withScrollBars(target string) string {
 	// TODO: add cleanup for all the float 64 computation stuff
 	baseLayer := lipgloss.NewLayer(target)
-	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 3
+	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 1
 	trackWidth := t.textWidth()
 	horizontalBarSize := max(1, int(math.Floor(min(1.0, float64(trackWidth) / float64(t.content.longestLineGraphemes)) * float64(trackWidth))))
 	scrollProgress := 0.0
@@ -84,10 +84,10 @@ func (t *TextSpace) withScrollBars(target string) string {
 		scrollProgress = float64(t.viewWindow.GraphemeIdx) / float64(maxScroll)
 	}
 	horizontalBarX := int(math.Round(scrollProgress * float64(trackWidth - horizontalBarSize))) + t.bounds.TopLeft.X + lineNumWidth
-	horizontalBar := withHighlight(strings.Repeat(".", horizontalBarSize), lipgloss.White)
+	horizontalBar := strings.Repeat("▀", horizontalBarSize)
 	horizontalBarLayer := lipgloss.NewLayer(horizontalBar).X(horizontalBarX).Y(horizontalBarY).Z(1)
 	
-	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 9
+	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 3
 	verticalBarY := int(math.Floor(((float64(t.viewWindow.LineNum) / float64(t.content.lineCount))) *  float64(t.bounds.SizeY))) + t.bounds.TopLeft.Y
 	verticalBarSize := min(1.0, float64(t.bounds.SizeY) / float64(t.content.lineCount)) * float64(t.bounds.SizeY)
 	verticalBar := withHighlight(strings.Repeat(".\n", int(math.Floor(verticalBarSize))), lipgloss.White)

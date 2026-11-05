@@ -35,8 +35,6 @@ type TerminalScreenLookup struct {
  
 // returns the character that is the rightmost closest to the input x,y screen
 // coordinates
-// if x > row(y).size - we return false, since there is not a character on the right
-// of the screen pos. 
 func (t *TextSpace) GetClosestChar(x, y int) (*TerminalChar, bool) {
 	// note: we can use a probe key with just our pos set because Get uses
 	// our less function for comparison and we only compare that struct field
@@ -57,18 +55,26 @@ func (t *TextSpace) GetClosestChar(x, y int) (*TerminalChar, bool) {
 	})
 	
 	if closest == nil {
-		firstCharOnLine, found := row.chars.Min()
+		lastCharOnLine, found := row.chars.Max()
 		if !found {
 			// this means the line is empty! so use the offset of the byte
 			// offset of the row itself, so char is empty string at the start
 			// of the line!
-			firstCharOnLine = TerminalChar{ 
-				"", 
+			return &TerminalChar{
+				"",
 				t.bounds.TopLeft.X + lineNumWidth,
 				row.docPos,
-			}
+			}, true
 		}
-		closest = &firstCharOnLine
+		endOfLine := DocumentCoordinate{
+			LineNum: lastCharOnLine.docPos.LineNum,
+			GraphemeIdx: lastCharOnLine.docPos.GraphemeIdx + 1,
+		}
+		closest = &TerminalChar{
+			"",
+			lastCharOnLine.pos + cellWidth(lastCharOnLine.char),
+			&endOfLine,
+		}
 	}
 	return closest, true
 }
