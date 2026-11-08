@@ -41,7 +41,7 @@ type TextSpace struct {
 // at this point the text space is not yet ready to be put
 // to use - bounds still need to be set
 func NewTextSpace(bounds utils.TerminalCellArea ,cursorColor color.Color) *TextSpace {
-	return &TextSpace{
+	ts := &TextSpace{
 		showOutline: true,
 		viewWindow: DocumentCoordinate{ 0, 0 },
 		content: NewTextContent([]byte{}) ,
@@ -49,6 +49,9 @@ func NewTextSpace(bounds utils.TerminalCellArea ,cursorColor color.Color) *TextS
 		cursorColor: cursorColor,
 		cursorPos: DocumentCoordinate{ 0, 0 },
 	}
+	// sets the core bounds for the editor and defines the base style
+	ts.resizeBounds(ts.bounds)
+	return ts
 }
 
 func (t *TextSpace) Init() tea.Cmd { return nil }
@@ -58,8 +61,8 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case message_SET_CURSOR_POS:
 			t.cursorPos = msg.pos
 			return t, nil
-		case message_RESIZE_BOUNDS:
-			t.resizeBounds(msg.bounds)
+		case utils.MESSAGE_RESIZE_BOUNDS:
+			t.resizeBounds(msg.Bounds)
 			return t, nil
 		case tea.KeyPressMsg:
 			switch s :=msg.String(); s {
