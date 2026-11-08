@@ -1,10 +1,10 @@
-package space
+package document
 
 import (
 	"slices"
 )
 
-func (t *TextSpace) WriteChar(s string) {
+func (t *TextDocument) WriteChar(s string) {
 	offset, err := t.content.GetOffset(t.cursorPos.LineNum, t.cursorPos.GraphemeIdx)
 	if err != nil {
 		return //TODO?
@@ -24,7 +24,7 @@ func (t *TextSpace) WriteChar(s string) {
 	}
 }
 
-func (t *TextSpace) RemoveChar() {
+func (t *TextDocument) RemoveChar() {
 	prevChar, err := t.content.GetChar(t.cursorPos.LineNum, t.cursorPos.GraphemeIdx - 1)
 	if err != nil {
 		prevRow, found := t.content.getRow(t.cursorPos.LineNum-1)

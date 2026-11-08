@@ -1,4 +1,4 @@
-package space
+package document
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ import (
 
 // the renderHandler is the core render walker that renders the screen state
 // every tick and updates our lookup table accrodingly
-func (t *TextSpace) renderHandler() string {
+func (t *TextDocument) renderHandler() string {
 	lookupTreeRows := btree.NewG[TerminalRow](32, func(a, b TerminalRow) bool { return a.pos < b.pos })
 	terminalLookupTable := TerminalScreenLookup{ rows: lookupTreeRows }
 	
@@ -60,7 +60,7 @@ func (t *TextSpace) renderHandler() string {
 }
 
 // Adds the file title overlayed on top of the top border
-func (t *TextSpace) withFileTitle(target, fname string) string {
+func (t *TextDocument) withFileTitle(target, fname string) string {
 	//padding is 2 TODO: centralize that somewhere
 	borderTitleY := t.bounds.TopLeft.Y - 3
 	borderCenterX := (t.bounds.TopLeft.X + t.bounds.SizeX) / 2
@@ -75,7 +75,7 @@ func (t *TextSpace) withFileTitle(target, fname string) string {
 	return lipgloss.NewCompositor(baseLayer, titleLayer).Render()
 }
 
-func (t *TextSpace) withScrollBars(target string) string {
+func (t *TextDocument) withScrollBars(target string) string {
 	// TODO: add cleanup for all the float 64 computation stuff
 	baseLayer := lipgloss.NewLayer(target)
 	horizontalBarY := t.bounds.TopLeft.Y + t.bounds.SizeY + 1

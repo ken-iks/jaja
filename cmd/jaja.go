@@ -18,7 +18,7 @@ var qide = &cobra.Command{
 	SuggestFor: []string{"int", "init", "inite"},
 	Short: "`jaja init` initializes your jaja workspace",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		app := app.NewApp(app.DocumentEditor)
+		app := app.NewApp(app.FilePicker)
 		p := tea.NewProgram(app)
 		if _, err := p.Run(); err != nil {
 			return err

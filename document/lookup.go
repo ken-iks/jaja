@@ -1,4 +1,4 @@
-package space
+package document
 
 import (
 	"github.com/google/btree"
@@ -36,7 +36,7 @@ type TerminalScreenLookup struct {
  
 // returns the character that is the rightmost closest to the input x,y screen
 // coordinates
-func (t *TextSpace) GetClosestChar(x, y int) (*TerminalChar, bool) {
+func (t *TextDocument) GetClosestChar(x, y int) (*TerminalChar, bool) {
 	// note: we can use a probe key with just our pos set because Get uses
 	// our less function for comparison and we only compare that struct field
 	row, found := t.terminalLookupTable.rows.Get(TerminalRow{ pos: y }) 
@@ -80,7 +80,7 @@ func (t *TextSpace) GetClosestChar(x, y int) (*TerminalChar, bool) {
 	return closest, true
 }
 
-func (t *TextSpace) GetClosestRow(y int) (*TerminalRow, bool) {
+func (t *TextDocument) GetClosestRow(y int) (*TerminalRow, bool) {
 	row, found := t.terminalLookupTable.rows.Get(TerminalRow{ pos: y }) 
 	return &row, found
 }

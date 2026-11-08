@@ -28,12 +28,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case utils.WithModifiers([]utils.KeyModifier{utils.KM_CTRL}, 'c'):
 					return a, tea.Quit
 				default:
-					cmds := []tea.Cmd{}
-					for _, child := range a.Children {
-						_, nextCmd := child.Model().Update(msg)
-						cmds = append(cmds, nextCmd)
-					}
-					return a, tea.Batch(cmds...)
+					return a, a.updateChildren(msg)
 			}
 		case message_REROUT:
 			a.route(msg.route)
@@ -65,16 +60,17 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				SizeX: msg.Width,
 				SizeY: msg.Height,
 			}
+			resizeMessage := utils.MESSAGE_RESIZE_BOUNDS{ Bounds: terminalBounds }
 			a.TerminalBounds = &terminalBounds
-			for _, child := range a.Children {
-				// let the children know the window size changed
-				resizeMessage := utils.MESSAGE_RESIZE_BOUNDS{ Bounds: terminalBounds }
-				child.Model().Update(resizeMessage)
-			}
+			// let the children know the window size changed
+			nextCmd := a.updateChildren(resizeMessage)
 			a.maybeRoute()
-			return a, nil
+			return a, nextCmd
+		default:
+			// in the default case, we just forward the message to any children
+			// just in case there is anything they need to know
+			return a, a.updateChildren(msg)
 	}
-	return a, nil
 }
 
 func (a *App) View() tea.View {
@@ -111,6 +107,15 @@ func (a *App) getIsSessionReady() bool {
 	return a.TerminalBounds != nil && a.CursorColor != nil
 }
 
+func (a *App) updateChildren(msg tea.Msg) tea.Cmd {
+	cmds := []tea.Cmd{}
+	for _, child := range a.Children {
+		_, nextCmd := child.Model().Update(msg)
+		cmds = append(cmds, nextCmd)
+	}
+	return tea.Batch(cmds...)
+}
+ 
 func NewApp(startPage PageRoute) *App {
 	return &App{
 		CurrRoute: startPage,

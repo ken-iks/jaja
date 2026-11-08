@@ -1,4 +1,4 @@
-package space
+package document
 
 import "github.com/ken-iks/jaja/utils"
 
@@ -12,7 +12,7 @@ type DocumentCoordinateRange struct {
 	End DocumentCoordinate
 }
 
-func (t *TextSpace) GetTerminalCoordinateRange(d *DocumentCoordinateRange, lt *TerminalScreenLookup) *TerminalCellRange {
+func (t *TextDocument) GetTerminalCoordinateRange(d *DocumentCoordinateRange, lt *TerminalScreenLookup) *TerminalCellRange {
 	s := t.GetTerminalCoordinates(d.Start, lt, false)
 	e := t.GetTerminalCoordinates(d.End, lt, false)
 	if s == nil || e == nil {
@@ -23,7 +23,7 @@ func (t *TextSpace) GetTerminalCoordinateRange(d *DocumentCoordinateRange, lt *T
 	}
 }
 
-func (t *TextSpace) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScreenLookup, isCursor bool) *utils.TerminalCell {
+func (t *TextDocument) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScreenLookup, isCursor bool) *utils.TerminalCell {
 	var row *TerminalRow
 	rowIter := func(item TerminalRow) bool {
 		if item.docPos.LineNum == d.LineNum {

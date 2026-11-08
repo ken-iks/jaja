@@ -1,4 +1,4 @@
-package space
+package document
 
 import (
 	"image/color"
@@ -12,10 +12,10 @@ import (
 // row for line numbers
 const lineNumWidth = 5
 
-// TextSpace represents the core space on the terminal that
-// is used for rendering TerminalRow's. A TextSpace can only
+// TextDocument represents the core space on the terminal that
+// is used for rendering TerminalRow's. A TextDocument can only
 // write terminal rows in the addressable space in the SpaceBounds
-type TextSpace struct {
+type TextDocument struct {
 	bounds utils.TerminalCellArea
 	showOutline bool
 	cursorColor color.Color
@@ -40,8 +40,8 @@ type TextSpace struct {
 
 // at this point the text space is not yet ready to be put
 // to use - bounds still need to be set
-func NewTextSpace(bounds utils.TerminalCellArea ,cursorColor color.Color) *TextSpace {
-	ts := &TextSpace{
+func NewTextDocument(bounds utils.TerminalCellArea ,cursorColor color.Color) *TextDocument {
+	ts := &TextDocument{
 		showOutline: true,
 		viewWindow: DocumentCoordinate{ 0, 0 },
 		content: NewTextContent([]byte{}) ,
@@ -54,9 +54,9 @@ func NewTextSpace(bounds utils.TerminalCellArea ,cursorColor color.Color) *TextS
 	return ts
 }
 
-func (t *TextSpace) Init() tea.Cmd { return nil }
+func (t *TextDocument) Init() tea.Cmd { return nil }
 
-func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (t *TextDocument) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 		case message_SET_CURSOR_POS:
 			t.cursorPos = msg.pos
@@ -109,7 +109,7 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return t, nil
 }
 
-func (t *TextSpace) View() tea.View {
+func (t *TextDocument) View() tea.View {
 	renderTargetStr := t.renderHandler()
 	// TODO: make a footer sytle with this renderTargetStr += "\nPress ctrl+c to quit.\n"
 	view := tea.NewView(renderTargetStr)
@@ -123,10 +123,10 @@ func (t *TextSpace) View() tea.View {
 }
 
 // COMPONENT DEFINITION:
-func (p *TextSpace) Model() tea.Model {
+func (p *TextDocument) Model() tea.Model {
 	return p
 }
 
-func (p *TextSpace) Bounds() utils.TerminalCellArea {
+func (p *TextDocument) Bounds() utils.TerminalCellArea {
 	return p.bounds
 }

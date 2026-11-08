@@ -1,4 +1,4 @@
-package space
+package document
 
 import "github.com/ken-iks/jaja/utils"
 

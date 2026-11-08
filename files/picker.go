@@ -5,7 +5,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -87,8 +86,6 @@ func (p *FilePicker) View() tea.View {
 		// maybe there is a permissions issue - either way check directory exists
 		// or something like that
 	}
-	var retString strings.Builder
-
 	currHorizontalOffset, currVerticalOffset := p.bounds.TopLeft.X, p.bounds.TopLeft.Y
 
 	// write header on top line of the bounds
@@ -100,15 +97,13 @@ func (p *FilePicker) View() tea.View {
 		clickables[getSerialized(i, currVerticalOffset)] = OpenDirectory{ path: backDirectoryPath }
 	}
 	
-	backButton := utils.WithBorder(utils.WithCentralPlacing(icons.BACK_ARROW_BASIC, backButtonWidth, 1))
+	backButton := utils.WithCentralPlacing(icons.BACK_ARROW_BASIC, backButtonWidth, 1)
 	titleHeaderWidth := p.bounds.SizeX - backButtonWidth
 	titleHeader := utils.AsHeaderText(p.currDirPathAbsolute, titleHeaderWidth)
 
 	header := lipgloss.JoinHorizontal(lipgloss.Bottom, backButton, titleHeader)
+	headerLayer := lipgloss.NewLayer(header).X(currHorizontalOffset).Y(currVerticalOffset)
 	
-	retString.WriteString(header)
-	retString.WriteString("\n")
-
 	currVerticalOffset++
 
 	// we will have a 2 cell margin around the rest of our space
@@ -146,9 +141,8 @@ func (p *FilePicker) View() tea.View {
 		buttonStringLayer := lipgloss.NewLayer(buttonString).X(gridPos.TopLeft.X).Y(gridPos.TopLeft.Y)
 		buttonLayers = append(buttonLayers, buttonStringLayer)
 	}
-	compositor := lipgloss.NewCompositor(buttonLayers...)
-	retString.WriteString(utils.WithBorder(compositor.Render()))
-	view := tea.NewView(retString.String())
+	compositor := lipgloss.NewCompositor(append(buttonLayers, headerLayer)...)
+	view := tea.NewView(compositor.Render())
 	view.AltScreen = true
 	// view.MouseMode = tea.MouseModeAllMotion
 	return view

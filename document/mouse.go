@@ -1,10 +1,10 @@
-package space
+package document
 
 import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func (t *TextSpace) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
+func (t *TextDocument) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
 	return func(msg tea.MouseMsg) tea.Cmd {
 		switch msg.(type) {
 			case tea.MouseWheelMsg:
@@ -83,7 +83,7 @@ func (t *TextSpace) mouseHandler() func(msg tea.MouseMsg) tea.Cmd {
 	}
 }
 
-func (t *TextSpace) scrollHorizontal(dir bool) {
+func (t *TextDocument) scrollHorizontal(dir bool) {
 	if t.maxHorizontalScroll() == 0 {
 		return // cant scroll
 	}
@@ -95,8 +95,11 @@ func (t *TextSpace) scrollHorizontal(dir bool) {
 }
 
 
-func (t *TextSpace) isInsideDragRange(x,y int) bool {
+func (t *TextDocument) isInsideDragRange(x,y int) bool {
 	activeDrag := t.GetTerminalCoordinateRange(t.activeDrag, t.terminalLookupTable)
+	if activeDrag == nil {
+		return false
+	}
 	return min(activeDrag.start.X, activeDrag.end.X) <= x &&
 			max(activeDrag.start.X, activeDrag.end.X) >= x &&
 			min(activeDrag.start.Y, activeDrag.end.Y) <= y &&
@@ -104,7 +107,7 @@ func (t *TextSpace) isInsideDragRange(x,y int) bool {
 }
 
 // returns nil if there is no terminal cell on the row that the mouse is
-func (t *TextSpace) getClosestTerminalCell(mouse tea.Mouse) *TerminalChar {
+func (t *TextDocument) getClosestTerminalCell(mouse tea.Mouse) *TerminalChar {
 	if t.bounds.TopLeft.X + t.bounds.SizeX < mouse.X || 
 	t.bounds.TopLeft.X + lineNumWidth > mouse.X ||
 	t.bounds.TopLeft.Y + t.bounds.SizeY  < mouse.Y ||
