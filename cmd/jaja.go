@@ -2,7 +2,7 @@ package cmd
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/ken-iks/jaja/space"
+	"github.com/ken-iks/jaja/app"
 	"github.com/spf13/cobra"
 )
 
@@ -18,8 +18,8 @@ var qide = &cobra.Command{
 	SuggestFor: []string{"int", "init", "inite"},
 	Short: "`jaja init` initializes your jaja workspace",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		s := space.NewTextSpace(true)
-		p := tea.NewProgram(s)
+		app := app.NewApp(app.DocumentEditor)
+		p := tea.NewProgram(app)
 		if _, err := p.Run(); err != nil {
 			return err
 		}

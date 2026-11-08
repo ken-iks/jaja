@@ -1,5 +1,7 @@
 package space
 
+import "github.com/ken-iks/jaja/utils"
+
 type DocumentCoordinate struct {
 	LineNum int
 	GraphemeIdx int
@@ -21,7 +23,7 @@ func (t *TextSpace) GetTerminalCoordinateRange(d *DocumentCoordinateRange, lt *T
 	}
 }
 
-func (t *TextSpace) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScreenLookup, isCursor bool) *TerminalCell {
+func (t *TextSpace) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScreenLookup, isCursor bool) *utils.TerminalCell {
 	var row *TerminalRow
 	rowIter := func(item TerminalRow) bool {
 		if item.docPos.LineNum == d.LineNum {
@@ -34,7 +36,7 @@ func (t *TextSpace) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScr
 	if row == nil {
 		// if its an empty doc, put cursor at first available writing position
 		if isCursor && t.content.lineCount == 1 {
-			return &TerminalCell{ X: t.bounds.TopLeft.X + lineNumWidth, Y: t.bounds.TopLeft.Y }
+			return &utils.TerminalCell{ X: t.bounds.TopLeft.X + lineNumWidth, Y: t.bounds.TopLeft.Y }
 		}
 		return nil
 	}
@@ -54,12 +56,12 @@ func (t *TextSpace) GetTerminalCoordinates(d DocumentCoordinate, lt *TerminalScr
 		last, found := row.chars.Max()
 		if !found {
 			// this means the row has no chars, so put the cursor at the start
-			return &TerminalCell{ X: t.bounds.TopLeft.X + lineNumWidth, Y: row.pos }
+			return &utils.TerminalCell{ X: t.bounds.TopLeft.X + lineNumWidth, Y: row.pos }
 		}
 		if d.GraphemeIdx == last.docPos.GraphemeIdx + 1 {
-			return &TerminalCell{ X: last.pos + cellWidth(last.char), Y: row.pos }
+			return &utils.TerminalCell{ X: last.pos + utils.CellWidth(last.char), Y: row.pos }
 		}
 		return nil
 	}
-	return &TerminalCell{ X: char.pos, Y: row.pos }
+	return &utils.TerminalCell{ X: char.pos, Y: row.pos }
 }

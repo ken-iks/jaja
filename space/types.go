@@ -5,21 +5,20 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/ken-iks/jaja/utils"
 )
 
 // This is the number of terminal cells reserved at the start of each
 // row for line numbers
 const lineNumWidth = 5
 
-const tabWidth = 4
-
 // TextSpace represents the core space on the terminal that
 // is used for rendering TerminalRow's. A TextSpace can only
 // write terminal rows in the addressable space in the SpaceBounds
 type TextSpace struct {
-	bounds *SpaceBounds
+	bounds utils.TerminalCellArea
 	showOutline bool
-	cursorColor *color.Color
+	cursorColor color.Color
 	cursorPos DocumentCoordinate
 	// activeDrag represents a cursor drag event with start being where
 	// the last click event was before the first drag event was seen
@@ -41,39 +40,26 @@ type TextSpace struct {
 
 // at this point the text space is not yet ready to be put
 // to use - bounds still need to be set
-func NewTextSpace(showOutline bool) *TextSpace {
+func NewTextSpace(bounds utils.TerminalCellArea ,cursorColor color.Color) *TextSpace {
 	return &TextSpace{
-		showOutline: showOutline,
+		showOutline: true,
 		viewWindow: DocumentCoordinate{ 0, 0 },
 		content: NewTextContent([]byte{}) ,
+		bounds: bounds,
+		cursorColor: cursorColor,
+		cursorPos: DocumentCoordinate{ 0, 0 },
 	}
 }
 
-
-func (t *TextSpace) Init() tea.Cmd {
-	return func() tea.Msg {
-		return message_INIT_SPACE{}
-	}
-}
+func (t *TextSpace) Init() tea.Cmd { return nil }
 
 func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-		case message_INIT_SPACE:
-			if !t.getIsSessionReady() {
-				// in the odd case that we hit an Update without having
-				// set our space bounds, directly request it from the
-				// framework. This case should likely not be hit
-				return t, tea.Batch(tea.RequestCursorColor, tea.RequestWindowSize)
-			}
-			return t, nil
 		case message_SET_CURSOR_POS:
 			t.cursorPos = msg.pos
 			return t, nil
-		case tea.CursorColorMsg:
-			t.cursorColor = &msg.Color
-			return t, nil
-		case tea.WindowSizeMsg:
-			t.setSpaceBounds(msg.Width, msg.Height)
+		case message_RESIZE_BOUNDS:
+			t.resizeBounds(msg.bounds)
 			return t, nil
 		case tea.KeyPressMsg:
 			switch s :=msg.String(); s {
@@ -106,11 +92,9 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case "esc":
 					// TODO: something
 					return t, nil
-				case withModifiers([]KeyModifier{KM_CTRL}, 'c'):
-					return t, tea.Quit
-				case withModifiers([]KeyModifier{KM_SUPER}, 'c'):
+				case utils.WithModifiers([]utils.KeyModifier{utils.KM_SUPER}, 'c'):
 					return t, nil // TODO: return a copy command
-				case withModifiers([]KeyModifier{KM_SUPER}, 'v'):
+				case utils.WithModifiers([]utils.KeyModifier{utils.KM_SUPER}, 'v'):
 					return t, nil // TODO: return a paste command
 				
 				default:
@@ -123,15 +107,9 @@ func (t *TextSpace) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (t *TextSpace) View() tea.View {
-	if !t.getIsSessionReady() {
-		// dont render anything until session is ready
-		return tea.NewView("")
-	}
 	renderTargetStr := t.renderHandler()
 	// TODO: make a footer sytle with this renderTargetStr += "\nPress ctrl+c to quit.\n"
 	view := tea.NewView(renderTargetStr)
-	view.AltScreen = true
-	view.MouseMode = tea.MouseModeAllMotion
 	
 	cursorScreenCoords := t.GetTerminalCoordinates(t.cursorPos, t.terminalLookupTable, true)
 	if cursorScreenCoords != nil {
@@ -141,3 +119,11 @@ func (t *TextSpace) View() tea.View {
 	return view
 }
 
+// COMPONENT DEFINITION:
+func (p *TextSpace) Model() tea.Model {
+	return p
+}
+
+func (p *TextSpace) Bounds() utils.TerminalCellArea {
+	return p.bounds
+}

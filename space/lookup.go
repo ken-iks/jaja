@@ -2,6 +2,7 @@ package space
 
 import (
 	"github.com/google/btree"
+	"github.com/ken-iks/jaja/utils"
 )
 
 type TerminalChar struct {
@@ -72,7 +73,7 @@ func (t *TextSpace) GetClosestChar(x, y int) (*TerminalChar, bool) {
 		}
 		closest = &TerminalChar{
 			"",
-			lastCharOnLine.pos + cellWidth(lastCharOnLine.char),
+			lastCharOnLine.pos + utils.CellWidth(lastCharOnLine.char),
 			&endOfLine,
 		}
 	}

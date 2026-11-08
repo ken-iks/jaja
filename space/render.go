@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/google/btree"
+	"github.com/ken-iks/jaja/utils"
 )
 
 // the renderHandler is the core render walker that renders the screen state
@@ -28,10 +29,10 @@ func (t *TextSpace) renderHandler() string {
 		lookupTreeRowChars := btree.NewG[TerminalChar](32, func(a, b TerminalChar) bool { return a.pos < b.pos })
 		// add greyed line number that takes up at most 5 cells
 		lineNum := fmt.Sprintf("%d", i+1)
-		paddedLineNum := withRightPad(lineNum, lineNumWidth)
+		paddedLineNum := utils.WithRightPad(lineNum, lineNumWidth)
 		// recall that you can nest stylings in the case where its not
 		// different color configs
-		coloredLineNum := withColor(paddedLineNum, lipgloss.Blue) // TODO: if cursor is on row make the num white
+		coloredLineNum := utils.WithColor(paddedLineNum, lipgloss.Blue) // TODO: if cursor is on row make the num white
 		renderTarget.WriteString(coloredLineNum)
 		// This is the horizontal offset in terms of the terminal cells
 		currHorizontalOffset += ansi.StringWidth(coloredLineNum)
@@ -41,10 +42,10 @@ func (t *TextSpace) renderHandler() string {
 			documentPosition := DocumentCoordinate{ LineNum: i, GraphemeIdx: t.viewWindow.GraphemeIdx + charCount }
 			lookupTreeRowChars.ReplaceOrInsert(TerminalChar{ char: toWrite, pos: currHorizontalOffset, docPos: &documentPosition })
 			if t.activeDrag != nil && t.isInsideDragRange(currHorizontalOffset, currVerticalOffset) {
-				toWrite = withHighlight(toWrite, *t.cursorColor)
+				toWrite = utils.WithHighlight(toWrite, t.cursorColor)
 			}
 			renderTarget.WriteString(toWrite)
-			currHorizontalOffset += cellWidth(char.raw)
+			currHorizontalOffset += utils.CellWidth(char.raw)
 			charCount++
 		}
 		documentPosition := DocumentCoordinate{ LineNum: i, GraphemeIdx: t.viewWindow.GraphemeIdx }
@@ -54,6 +55,7 @@ func (t *TextSpace) renderHandler() string {
 	}
 	renderTargetStr := t.withFileTitle(t.baseStyle.Render(renderTarget.String()), "ken.txt")
 	t.terminalLookupTable = &terminalLookupTable
+	// TODO: only include scrollbars if needed
 	return t.withScrollBars(renderTargetStr)
 }
 
@@ -90,7 +92,7 @@ func (t *TextSpace) withScrollBars(target string) string {
 	verticalBarX := t.bounds.TopLeft.X + t.bounds.SizeX + 3
 	verticalBarY := int(math.Floor(((float64(t.viewWindow.LineNum) / float64(t.content.lineCount))) *  float64(t.bounds.SizeY))) + t.bounds.TopLeft.Y
 	verticalBarSize := min(1.0, float64(t.bounds.SizeY) / float64(t.content.lineCount)) * float64(t.bounds.SizeY)
-	verticalBar := withHighlight(strings.Repeat(".\n", int(math.Floor(verticalBarSize))), lipgloss.White)
+	verticalBar := utils.WithHighlight(strings.Repeat(".\n", int(math.Floor(verticalBarSize))), lipgloss.White)
 	verticalBarLayer := lipgloss.NewLayer(verticalBar).X(verticalBarX).Y(verticalBarY).Z(1)
 
 	return lipgloss.NewCompositor(baseLayer, horizontalBarLayer, verticalBarLayer).Render()

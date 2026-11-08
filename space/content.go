@@ -6,6 +6,7 @@ import (
 	"iter"
 
 	"github.com/rivo/uniseg"
+	"github.com/ken-iks/jaja/utils"
 )
 
 type TextContent struct {
@@ -73,7 +74,7 @@ func (t *TextRow) Chars(startGrapheme int, maxCellCountPerRow int) iter.Seq[Text
 				continue
 			}
 			startOffsetIntoRow, _ := g.Positions()
-			cellCount += cellWidth(g.Str())
+			cellCount += utils.CellWidth(g.Str())
 			if cellCount > maxCellCountPerRow {
 				return
 			}
