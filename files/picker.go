@@ -1,167 +1,83 @@
 package files
 
 import (
-	"fmt"
-	"maps"
-	"os"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/ken-iks/jaja/icons"
 	"github.com/ken-iks/jaja/utils"
 )
 
-/**
- * The FilePicker is a
- */
+
 type FilePicker struct {
 	currDirPathAbsolute string
-	// TODO: think about how you handle selecting a file in the picker
 	bounds utils.TerminalCellArea
-	// clickable positions on the FilePicker are the terminal
-	// coordinates x,y (serialized as string) for which the
-	// the buttons onClick() method applies
-	clickablePositions map[string]Button
+	// TODO: think about how you handle selecting a file in the picker
 }
 
-type FileOrDirectory int
-const (
-	File FileOrDirectory = iota
-	Directory
-)
-
-type PickerEntry struct {
-	name string
-	fileType FileOrDirectory
-}
-
-func listDirectoryFiles(absolutePath string) ([]PickerEntry, error) {
-	dir, err := os.ReadDir(absolutePath) 
+func NewFilePickerComponent(bounds utils.TerminalCellArea) *utils.ComponentInteriorNode {
+	files, err := listDirectoryFiles("/")
 	if err != nil {
-		return nil, err
+		// TODO - figure out error messaging framework
+		// but at least dont set the directory to it
+		panic("errrrr")
 	}
-	ret := []PickerEntry{}
-	for _, entry := range dir {
-		var fileType FileOrDirectory
-		if entry.IsDir() { fileType = Directory } else { fileType =  File } 
-		ret = append(ret, PickerEntry{ name: entry.Name(), fileType: fileType })
+	state := &FilePicker{ currDirPathAbsolute: "/", bounds: bounds }
+	headerBounds := utils.TerminalCellArea{ 
+		TopLeft: bounds.TopLeft, SizeX: bounds.SizeX, SizeY: 1,
 	}
-	return ret, nil
+	gridBounds := utils.TerminalCellArea { 
+		TopLeft: utils.TerminalCell{ X: bounds.SizeX, Y: bounds.SizeY - 1 }, 
+		SizeX: bounds.SizeX, SizeY: bounds.SizeY - 1,
+	}
+	childComponents := []utils.ComponentNode{
+		NewFileGridComponent(gridBounds, files),
+		NewFilePickerHeaderComponent(headerBounds, "/"),
+	}
+	return &utils.ComponentInteriorNode{
+		Bounds: bounds,
+		Children: childComponents,
+		Update: func(m tea.Msg) []tea.Cmd { return state.Update(m, childComponents) },
+	}
 }
 
-func getSerialized(posX, posY int) string {
-	return fmt.Sprintf("%d%d", posX, posY)
-}
-
-func NewFilePicker(bounds utils.TerminalCellArea) *FilePicker {
-	return &FilePicker{ currDirPathAbsolute: "/", bounds: bounds }
-}
-
-func (p *FilePicker) Init() tea.Cmd {
-	return nil
-}
-
-func (p *FilePicker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+/**
+ * The file picker also includes its children in the Update call so it can
+ * update them synchronously when needed
+ */
+func (p *FilePicker) Update(msg tea.Msg, children []utils.ComponentNode) []tea.Cmd {
 	switch msg := msg.(type) {
-		case tea.MouseClickMsg:
-			mouse := msg.Mouse()
-			serializedPos := fmt.Sprintf("%d%d", mouse.X, mouse.Y)
-			button, found := p.clickablePositions[serializedPos]
-			if found {
-				return p, button.onClick()
-			}
 		case message_SETWD:
-			p.currDirPathAbsolute = msg.dirNameAbsolute
-			return p, nil
+			newPath := filepath.Join(p.currDirPathAbsolute, msg.dirNameRelative)
+			return p.setDirectoryFiles(newPath, children)
+		case message_SETWDTOPARENT:
+			newPath := filepath.Dir(p.currDirPathAbsolute)
+			return p.setDirectoryFiles(newPath, children)
+		default:
+			return nil
 	}
-	return p, nil
 }
 
-func (p *FilePicker) View() tea.View {
-	clickables := map[string]Button{}
-	entries, err := listDirectoryFiles(p.currDirPathAbsolute)
+/**
+ * sets the directory file to path and propagates that update to the provided children
+ */
+func (p *FilePicker) setDirectoryFiles(path string, children []utils.ComponentNode) []tea.Cmd {
+	files, err := listDirectoryFiles(path)
 	if err != nil {
-		// print in the middle of the space that unable to list directory files
-		// maybe there is a permissions issue - either way check directory exists
-		// or something like that
+		// TODO - figure out error messaging framework
+		// but at least dont set the directory to it
+		panic("errrrr")
 	}
-	currHorizontalOffset, currVerticalOffset := p.bounds.TopLeft.X, p.bounds.TopLeft.Y
-
-	// write header on top line of the bounds
-	backButtonWidth := p.bounds.SizeX / 10
-	backDirectoryPath := filepath.Dir(p.currDirPathAbsolute)
-	for i := currHorizontalOffset; i < currHorizontalOffset + backButtonWidth; i++ {
-		// if i click anywhere over the back button it should send me back to the prev directory
-		// this even works with '/' since filepath.Dir will just return itself
-		clickables[getSerialized(i, currVerticalOffset)] = OpenDirectory{ path: backDirectoryPath }
+	p.currDirPathAbsolute = path
+	cmds := []tea.Cmd{}
+	for _, child := range children {
+		// update the children synchronously so we beat the next call
+		cmds = append(cmds, 
+			utils.PropagateUpdate(child, message_SETPICKERFILES{ files: files })...
+		)
+		cmds = append(cmds,
+			utils.PropagateUpdate(child, message_SETPICKERHEADER{ title: p.currDirPathAbsolute })...
+		)
 	}
-	
-	backButton := utils.WithCentralPlacing(icons.BACK_ARROW_BASIC, backButtonWidth, 1)
-	titleHeaderWidth := p.bounds.SizeX - backButtonWidth
-	titleHeader := utils.AsHeaderText(p.currDirPathAbsolute, titleHeaderWidth)
-
-	header := lipgloss.JoinHorizontal(lipgloss.Bottom, backButton, titleHeader)
-	headerLayer := lipgloss.NewLayer(header).X(currHorizontalOffset).Y(currVerticalOffset)
-	
-	currVerticalOffset++
-
-	// we will have a 2 cell margin around the rest of our space
-	yStart, yEnd := currVerticalOffset + 2, p.bounds.TopLeft.Y + p.bounds.SizeY - 2
-	xStart, xEnd := currHorizontalOffset + 2, p.bounds.TopLeft.X + p.bounds.SizeX - 2
-
-	positions := GetGridPositions(
-		utils.TerminalCellArea{ 
-			TopLeft: utils.TerminalCell{ X: xStart, Y: yStart }, 
-			SizeX: (xEnd - xStart),
-			SizeY: (yEnd - yStart),
-		 },
-		len(entries),
-		1,
-	)
-	buttonLayers := []*lipgloss.Layer{}
-	for i, curr := range entries {
-		nextPath := filepath.Join(p.currDirPathAbsolute, curr.name)
-		var button Button
-		switch curr.fileType {
-			case File:
-				button = OpenFile{ path: nextPath }
-			case Directory:
-				button = OpenDirectory{ path: nextPath }
-			default:
-				// TODO: handle this errror
-		}
-		gridPos := positions[i]
-		// allow for button to be clicked
-		clicks := MakeGridClickable(gridPos, button)
-		maps.Copy(clickables, clicks)
-
-		// place button directly at position
-		buttonString := utils.WithBorder(utils.WithCentralPlacing(curr.name, gridPos.SizeX, gridPos.SizeY))
-		buttonStringLayer := lipgloss.NewLayer(buttonString).X(gridPos.TopLeft.X).Y(gridPos.TopLeft.Y)
-		buttonLayers = append(buttonLayers, buttonStringLayer)
-	}
-	compositor := lipgloss.NewCompositor(append(buttonLayers, headerLayer)...)
-	view := tea.NewView(compositor.Render())
-	view.AltScreen = true
-	// view.MouseMode = tea.MouseModeAllMotion
-	return view
+	return cmds
 }
 
-// messages:
-type message_SETWD struct{
-	dirNameAbsolute string
-}
-
-type message_SETWF struct{
-	fNameAbsolute string
-}
-
-// COMPONENT DEFINITION:
-func (p *FilePicker) Model() tea.Model {
-	return p
-}
-
-func (p *FilePicker) Bounds() utils.TerminalCellArea {
-	return p.bounds
-}

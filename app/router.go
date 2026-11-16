@@ -19,10 +19,10 @@ type PageRouteOpts struct {
 	cursorColor color.Color
 }
 
-func NewPage(r PageRoute, opts PageRouteOpts) AppComponent {
+func NewPage(r PageRoute, opts PageRouteOpts) utils.ComponentNode {
 	switch r {
 		case FilePicker:
-			return files.NewFilePicker(opts.bounds)
+			return files.NewFilePickerComponent(opts.bounds)
 		case DocumentEditor:
 			return document.NewTextDocument(opts.bounds, opts.cursorColor)
 	}

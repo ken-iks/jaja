@@ -11,7 +11,7 @@ type App struct {
 	TerminalBounds *utils.TerminalCellArea
 	CursorColor color.Color
 	CurrRoute PageRoute
-	Children []AppComponent
+	Descendents []utils.ComponentNode
 	// ready gets set to true the first time that
 	// all of the global variables are set. The first
 	// time this gets flipped to true, we are able to
@@ -76,10 +76,28 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (a *App) View() tea.View {
 	if !a.getIsSessionReady() { return tea.NewView("") }
 
-	view := Render(a.Children, 0)
+	view := utils.RenderApp(a)
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
-	
+
+	// NOTE: it may seem a little unintuitive that OnMouse is set on the View. Bubbletea's reasoning
+	// for this is basically for things to stay in line with the Elm architecture, where Render is a pure
+	// function of state and therefore messages only travel in one direction
+	// 
+	// Technically, since Update runs before View, any mouse event handled in Update might not be actually
+	// accurately representing the current View of the world, since only View has that... hence the logic
+	// 
+	// Our decision is to have our GetLeaves method **NOT** be a pure computation. When the leaf nodes
+	// compute their View, they also propagate state updates back up to their parent, like where components
+	// are rendered on the screen. Then, each InternalNode implements its own MouseHandler - which recieves
+	// messages and handles them, with up to date state since they are all up to date on the latest View.
+	view.OnMouse = func(msg tea.MouseMsg) tea.Cmd {
+		// since the children themselves are not actually bubble tea Model objects, we can just have their
+		// update handler handle all messages received in one swoop instead of splitting out a separate
+		// mouse handler... this is easier to reason about in my opion and isolates the weird rule to just
+		// on App state
+		return a.updateChildren(msg)
+	}
 	return view
 }
 
@@ -100,7 +118,7 @@ func (a *App) route(r PageRoute) {
 	// is 'ready' aka the app level context is set
 	if !a.getIsSessionReady() { panic("routing before session is ready") }
 	a.CurrRoute = r
-	a.Children = []AppComponent{NewPage(r, PageRouteOpts{*a.TerminalBounds, a.CursorColor})}
+	a.Descendents = []utils.ComponentNode{NewPage(r, PageRouteOpts{*a.TerminalBounds, a.CursorColor})}
 }
 
 func (a *App) getIsSessionReady() bool {
@@ -108,13 +126,12 @@ func (a *App) getIsSessionReady() bool {
 }
 
 func (a *App) updateChildren(msg tea.Msg) tea.Cmd {
-	cmds := []tea.Cmd{}
-	for _, child := range a.Children {
-		_, nextCmd := child.Model().Update(msg)
-		cmds = append(cmds, nextCmd)
-	}
-	return tea.Batch(cmds...)
+	return tea.Batch(utils.PropagateAppUpdate(a, msg)...)
 }
+
+// These are just to satisfy the interface it need
+func (a *App) Model() tea.Model { return a }
+func (a *App) Children() []utils.ComponentNode { return a.Descendents }
  
 func NewApp(startPage PageRoute) *App {
 	return &App{

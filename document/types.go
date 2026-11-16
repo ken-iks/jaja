@@ -54,6 +54,8 @@ func NewTextDocument(bounds utils.TerminalCellArea ,cursorColor color.Color) *Te
 	return ts
 }
 
+func (t *TextDocument) Bounds() utils.TerminalCellArea { return t.bounds }
+
 func (t *TextDocument) Init() tea.Cmd { return nil }
 
 func (t *TextDocument) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -118,6 +120,12 @@ func (t *TextDocument) View() tea.View {
 	if cursorScreenCoords != nil {
 		view.Cursor = tea.NewCursor(cursorScreenCoords.X, cursorScreenCoords.Y)
 	}
+	// NOTE: OnMouse is set on the View because hit-testing depends on the layout, which is
+	// only known during render not during update (since Update runs before render)
+	// 
+	// If you wanted to handle the mouse events directly in Update, View would need to send
+	// layout information back up to the Model... which breaks the contract of View being a
+	// pure function of the Model state
 	view.OnMouse = t.mouseHandler()
 	return view
 }
