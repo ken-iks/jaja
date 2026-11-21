@@ -1,7 +1,6 @@
 package files
 
 import (
-	"fmt"
 	"maps"
 
 	tea "charm.land/bubbletea/v2"
@@ -14,13 +13,13 @@ type FileGrid struct {
 	// clickable positions on the FilePicker are the terminal
 	// coordinates x,y (serialized as string) for which the
 	// the buttons onClick() method applies
-	clickablePositions map[string]Button
+	clickablePositions map[utils.TerminalCell]Button
 	directoryFiles []PickerEntry
 }
 
 func NewFileGridComponent(bounds utils.TerminalCellArea, dirFiles []PickerEntry,
 ) *utils.ComponentInteriorNode {
-	state := &FileGrid{ bounds: bounds, directoryFiles: dirFiles }
+	state := &FileGrid{ bounds: bounds, directoryFiles: dirFiles, clickablePositions: make(map[utils.TerminalCell]Button) }
 	return &utils.ComponentInteriorNode{
 		Bounds: bounds,
 		Children: []utils.ComponentNode{
@@ -36,8 +35,7 @@ func (g *FileGrid) Update(msg tea.Msg) []tea.Cmd {
 	switch msg := msg.(type) {
 		case tea.MouseClickMsg:
 			mouse := msg.Mouse()
-			serializedPos := fmt.Sprintf("%d%d", mouse.X, mouse.Y)
-			button, found := g.clickablePositions[serializedPos]
+			button, found := g.clickablePositions[utils.TerminalCell{ X: mouse.X, Y: mouse.Y }]
 			if found {
 				return []tea.Cmd { button.onClick() }
 			}

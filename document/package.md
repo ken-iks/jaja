@@ -1,1 +1,0 @@
-The **document** package defines the primtives for 2D coordinate spaces that can be used at mouse and text targets - its a mix of a generic textarea/viewport, supposed to be embedded by parents that need a text target to write into

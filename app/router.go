@@ -24,7 +24,7 @@ func NewPage(r PageRoute, opts PageRouteOpts) utils.ComponentNode {
 		case FilePicker:
 			return files.NewFilePickerComponent(opts.bounds)
 		case DocumentEditor:
-			return document.NewTextDocument(opts.bounds, opts.cursorColor)
+			return document.NewTextDocumentComponent(opts.bounds, opts.cursorColor)
 	}
 	return nil
 }

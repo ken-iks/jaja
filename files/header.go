@@ -1,8 +1,6 @@
 package files
 
 import (
-	"fmt"
-
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/ken-iks/jaja/icons"
@@ -15,13 +13,13 @@ type FilePickerHeader struct {
 	// clickable positions on the FilePicker are the terminal
 	// coordinates x,y (serialized as string) for which the
 	// the buttons onClick() method applies
-	clickablePositions map[string]Button
+	clickablePositions map[utils.TerminalCell]Button
 }
 
 
 func NewFilePickerHeaderComponent(bounds utils.TerminalCellArea, title string,
 ) *utils.ComponentInteriorNode {
-	state := &FilePickerHeader{ bounds: bounds, title: title }
+	state := &FilePickerHeader{ bounds: bounds, title: title, clickablePositions: make(map[utils.TerminalCell]Button) }
 	return &utils.ComponentInteriorNode{
 		Bounds: bounds,
 		Children: []utils.ComponentNode{
@@ -37,8 +35,7 @@ func (h *FilePickerHeader) Update(msg tea.Msg) []tea.Cmd {
 	switch msg := msg.(type) {
 		case tea.MouseClickMsg:
 			mouse := msg.Mouse()
-			serializedPos := fmt.Sprintf("%d%d", mouse.X, mouse.Y)
-			button, found := h.clickablePositions[serializedPos]
+			button, found := h.clickablePositions[utils.TerminalCell{ X: mouse.X, Y: mouse.Y }]
 			if found {
 				return []tea.Cmd { button.onClick() }
 			}
@@ -56,7 +53,7 @@ func (h *FilePickerHeader) Draw() []*lipgloss.Layer {
 	for i := currHorizontalOffset; i < currHorizontalOffset + backButtonWidth; i++ {
 		// if i click anywhere over the back button it should send me back to the prev directory
 		// this even works with '/' since filepath.Dir will just return itself
-		h.clickablePositions[getSerialized(i, currVerticalOffset)] = PopDirectory{}
+		h.clickablePositions[utils.TerminalCell{X: i, Y: currVerticalOffset}] = PopDirectory{}
 	}
 	
 	backButton := utils.WithCentralPlacing(icons.BACK_ARROW_BASIC, backButtonWidth, 1)

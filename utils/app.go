@@ -89,9 +89,38 @@ type ComponentInteriorNode struct {
 	// this method...since no one but the components node itself has
 	// access to its state
 	Update func(tea.Msg) []tea.Cmd
+	// Interior nodes can optionally provide a writer - which can be used
+	// for the app to send write updates to the componenet
+	Writer Writeable
 }
 func (*ComponentInteriorNode) isComponent() {}
 
+/**
+ * Returns the Writeable component for which this terminal cell (X,Y) is
+ * contained within
+ * 
+ * Will return at most one Writeable, which can be used to set app level
+ * focus based on click events
+ */
+func UpdateFocus(app AppComponent, X, Y int) Writeable {
+	root := asInteriorNode(app)
+	extractWriteable := func(node ComponentNode) []Writeable {
+		switch c := node.(type) {
+			case *ComponentInteriorNode:
+				if c.Writer != nil && c.Writer.IsInsideBounds(X,Y) {
+					return []Writeable{ c.Writer }
+				}
+		}
+		return nil
+	}
+	writers := traverseInternal(root, extractWriteable)
+	if writers != nil {
+		// in the case there are overlapping writers, we just
+		// arbritrarily choose the first one we find for now
+		return writers[0]
+	}
+	return nil
+}
 
 /**
  * GetLeaves retrieves all renderable layers on the page for the given

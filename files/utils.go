@@ -1,7 +1,6 @@
 package files
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/ken-iks/jaja/utils"
@@ -34,11 +33,11 @@ func getGridPositions(bounds utils.TerminalCellArea, optionCount, optionPadding 
 	return grids
 }
 
-func makeGridClickable(bounds utils.TerminalCellArea, button Button) map[string]Button {
-	clicks := map[string]Button{}
+func makeGridClickable(bounds utils.TerminalCellArea, button Button) map[utils.TerminalCell]Button {
+	clicks := map[utils.TerminalCell]Button{}
 	for i := bounds.TopLeft.X; i < bounds.TopLeft.X + bounds.SizeX; i ++ {
 		for j := bounds.TopLeft.Y; j < bounds.TopLeft.Y + bounds.SizeY; j++ {
-			clicks[getSerialized(i, j)] = button
+			clicks[utils.TerminalCell{ X: i, Y: j }] = button
 		}
 	}
 	return clicks
@@ -70,8 +69,4 @@ func listDirectoryFiles(absolutePath string) ([]PickerEntry, error) {
 		ret = append(ret, PickerEntry{ name: entry.Name(), fileType: fileType })
 	}
 	return ret, nil
-}
-
-func getSerialized(posX, posY int) string {
-	return fmt.Sprintf("%d%d", posX, posY)
 }

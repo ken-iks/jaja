@@ -12,6 +12,7 @@ type App struct {
 	CursorColor color.Color
 	CurrRoute PageRoute
 	Descendents []utils.ComponentNode
+	TextFocus utils.Writeable
 	// ready gets set to true the first time that
 	// all of the global variables are set. The first
 	// time this gets flipped to true, we are able to
@@ -23,12 +24,15 @@ func (a *App) Init() tea.Cmd { return func() tea.Msg { return message_INIT_SPACE
 
 func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-		case tea.KeyPressMsg:
+		case tea.KeyMsg:
 			switch s := msg.String(); s {
 				case utils.WithModifiers([]utils.KeyModifier{utils.KM_CTRL}, 'c'):
 					return a, tea.Quit
 				default:
-					return a, a.updateChildren(msg)
+					if a.TextFocus != nil {
+						return a, a.TextFocus.SendMessage(msg)
+					}
+					return a, nil
 			}
 		case message_REROUT:
 			a.route(msg.route)
@@ -80,6 +84,13 @@ func (a *App) View() tea.View {
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
 
+	if a.TextFocus != nil {
+		cursor := a.TextFocus.CursorPos()
+		if cursor != nil {
+			view.Cursor = tea.NewCursor(cursor.X, cursor.Y)
+		}
+	}
+
 	// NOTE: it may seem a little unintuitive that OnMouse is set on the View. Bubbletea's reasoning
 	// for this is basically for things to stay in line with the Elm architecture, where Render is a pure
 	// function of state and therefore messages only travel in one direction
@@ -96,6 +107,7 @@ func (a *App) View() tea.View {
 		// update handler handle all messages received in one swoop instead of splitting out a separate
 		// mouse handler... this is easier to reason about in my opion and isolates the weird rule to just
 		// on App state
+		a.TextFocus = utils.UpdateFocus(a, msg.Mouse().X, msg.Mouse().Y)
 		return a.updateChildren(msg)
 	}
 	return view
@@ -126,7 +138,11 @@ func (a *App) getIsSessionReady() bool {
 }
 
 func (a *App) updateChildren(msg tea.Msg) tea.Cmd {
-	return tea.Batch(utils.PropagateAppUpdate(a, msg)...)
+	cmds := []tea.Cmd{}
+	for _, child :=  range a.Descendents {
+		cmds = append(cmds, utils.PropagateUpdate(child, msg)...)
+	}
+	return tea.Batch(cmds...)
 }
 
 // These are just to satisfy the interface it need

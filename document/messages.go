@@ -1,5 +1,3 @@
 package document
 
-type message_SET_CURSOR_POS struct {
-	pos DocumentCoordinate
-}
+type message_UPDATE_SCROLLBAR struct { args ScrollBar }
