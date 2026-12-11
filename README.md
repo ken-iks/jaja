@@ -1,1 +1,1 @@
-Jaja is a terminal application suite that contains the programs written for POMF inc.
+Jaja is a terminal application suite. No longer under active dev (migrating to Rust)
