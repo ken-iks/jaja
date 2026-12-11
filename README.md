@@ -1,1 +1,1 @@
-Jaja is a terminal application suite. No longer under active dev (migrating to Rust)
+Jaja is a terminal application suite. Particularly happy with the `document` package. No longer under active dev (migrating to Rust!)
